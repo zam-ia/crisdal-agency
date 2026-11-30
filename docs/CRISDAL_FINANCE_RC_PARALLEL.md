@@ -16,3 +16,8 @@ Base: 59bd9c700c07fbd92b39df93cd7101ed4809e3c6. Rama: parallel/finance-rc-harden
 5. CI reproducible y revisión humana: lint, TypeScript, npm test, build, cuatro suites SQL, scripts binarios/Chromium/concurrencia existentes; confirmar compatibilidad real Android/iOS, no confundir con responsive.
 
 No fusionar automáticamente ni activar producción. No iniciar P2.
+
+## Segundo bloque de avance
+- Validación de revisión de compras compartida cliente/API: exige proveedor, fecha e importe; para factura/boleta/RHE pide identidad fiscal completa. Es un criterio interno; los incompletos pueden guardarse pendientes o por revisar. Cero documentado sigue siendo distinto de ausencia.
+- CSV/XLSX marcan identidades repetidas en el conjunto de filas exportado sin alterar importes ni ocultar gastos. Es una alerta, NO deduplicación contable ni control transaccional entre meses. La solución canónica sigue pendiente: una identidad de comprobante y asignaciones a varios pagos, con detección global.
+- Candidatos SQL de vinculación histórica y su prueba bajo docs/sql. No se han promovido a migración ni cableado a API/UI; requieren ensayo aislado, incluida concurrencia y permisos. Conservan el nombre histórico y las relaciones existentes.

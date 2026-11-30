@@ -6,6 +6,7 @@ import { fingerprint } from "../../../lib/os/security";
 import { getFinanceIssuer } from "../../../lib/os/finance/issuer";
 import { expenseOptions, isExpenseCategory } from "../../../lib/os/finance/expense-categories";
 import { DOCUMENT_PREFERENCES, installmentSchema } from "../../../lib/os/finance/workspace";
+import { purchaseReviewIssue } from "../../../lib/os/finance/purchase-review";
 import { CURRENCIES, EXPENSE_CLASSES, FINANCE_LIMIT, PAYMENT_METHODS, limaDate, normalizeVoucher, VOUCHER_SOURCES, validateVoucherDetail } from "../../../lib/os/finance/operations";
 
 export const runtime = "nodejs";
@@ -138,6 +139,10 @@ export async function POST(request:Request) {
   if(!parsed.success)return responseError("Revisa los datos: importe, fecha, identificadores y campos obligatorios.",422);
   const {requestId,action,...payload}=parsed.data;
   let normalized:Record<string,unknown>={...payload};
+  if(parsed.data.action==="save_purchase"){
+    const issue=purchaseReviewIssue(parsed.data);
+    if(issue)return responseError(issue,422);
+  }
   if(parsed.data.action==="movement"){
     const x=parsed.data;
     if(x.kind==="expense"){

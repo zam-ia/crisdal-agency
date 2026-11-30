@@ -32,7 +32,8 @@ export async function monthlyWorkbook(data:MonthlyBook,month:string,currency:str
   return writeXlsxFile([
     sheet("Criterios",[["Periodo","Moneda","Criterio"],[month,currency,"Importes en unidades de la moneda indicada."],
       [month,currency,"Por cobrar actual refleja el saldo al momento de consultar."],
-      [month,currency,"Conciliación refleja el estado documental actual de registros del periodo."]]),
+      [month,currency,"Conciliación refleja el estado documental actual de registros del periodo."],
+      [month,currency,"Compras: no sumar importes documentados con identidad repetida sin revisar; la alerta compara solo las filas de este informe."]]),
     sheet("Ingresos y devoluciones",movementRows(data.movements.filter(row=>row.kind!=="expense"))),
     sheet("Gastos",movementRows(data.movements.filter(row=>row.kind==="expense"))),
     sheet("Comprobantes de venta",voucherRows(data.vouchers)),

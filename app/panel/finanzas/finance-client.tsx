@@ -15,6 +15,7 @@ import { AccountDirectory, AccountPicker, FinanceOverview, PaymentPlanFields, Re
 import { financeWorkspace } from "./workspace-request";
 import { clearFinanceRequest, financeRequestKey, readFinanceRequest, reserveFinanceRequest, restoreFinanceRequest, type FinanceRequestMarker, type FinanceRequestState } from "../../lib/os/finance/request-marker";
 import { AllocationFields, HistoricalClientFields, PurchaseFields } from "./document-controls";
+import { purchaseReviewIssue } from "../../lib/os/finance/purchase-review";
 
 type Currency="PEN"|"USD";
 type Tab="summary"|"accounts"|"movements"|"vouchers";
@@ -173,9 +174,12 @@ export function FinanceClient({actor,canWrite,readOnly=false,initialAction,initi
          allocations:d.getAll("allocationReceipt").map((receiptId,index)=>({receiptId,amountMinor:parseMoney(String(amounts[index]??""))}))};
      }else if(draft.kind==="purchase"){
        if(s("purchaseReady")!=="yes")throw new Error("Espera a que cargue el comprobante de gasto.");
-       payload={action:"save_purchase",expenseId:draft.movement?.id,supplier:optional("supplier"),documentType:s("purchaseType"),
+       const purchase={supplier:optional("supplier"),documentType:s("purchaseType"),
          series:optional("purchaseSeries"),number:optional("purchaseNumber"),date:optional("purchaseDate"),taxId:optional("purchaseTaxId"),
          amountMinor:s("purchaseAmount")?parseMoney(s("purchaseAmount")):null,reviewStatus:s("reviewStatus"),privateReference:optional("purchaseReference")};
+       const issue=purchaseReviewIssue(purchase);
+       if(issue)throw new Error(issue);
+       payload={action:"save_purchase",expenseId:draft.movement?.id,...purchase};
      }
      else if(draft.kind==="plan"&&draft.account)payload={action:"payment_plan",accountId:draft.account.id,preference:s("preference"),installments:readInstallments(d,draft.account.total_minor)};
      else if(draft.kind==="voucher"||draft.kind==="correct")payload={action:draft.kind==="correct"?"correct_voucher":"voucher",...(draft.kind==="correct"?{id:draft.voucher?.id,reason:s("reason")}:{}),accountId:optional("accountId"),receiptId:accountChoice?optional("receiptId"):null,currency,...readInlineVoucher(d,issuerConfigured&&!draft.voucher,draft.voucher),sourceKind:s("sourceKind"),importIssuerRuc:optional("importIssuerRuc")??undefined,items:readVoucherItems(d)};
