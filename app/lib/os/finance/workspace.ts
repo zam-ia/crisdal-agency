@@ -21,6 +21,7 @@ export type WorkspaceAccount = FinanceAccount & {
   document_preference?: (typeof DOCUMENT_PREFERENCES)[number];
   installments?: Installment[];
   next_due_on?: string|null;
+  client_id?: string|null;
 };
 export type AccountResults = { accounts: WorkspaceAccount[]; total: number };
 export type ReceiptResults = { receipts: FinanceMovement[]; total: number };

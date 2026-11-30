@@ -15,7 +15,7 @@ declare
 begin
   if not public.crisdal_ops_can(p_actor,'finance.write') then raise exception 'FINANCE_FORBIDDEN'; end if;
   if p_ip_hash is null or p_ip_hash !~ '^[a-f0-9]{64}$' then raise exception 'FINANCE_AUDIT'; end if;
-  if p_request is null or target is null or customer_id is null or reason is null
+  if (p_payload->'confirmed') is distinct from 'true'::jsonb or p_request is null or target is null or customer_id is null or reason is null
      or length(reason) not between 3 and 240 then raise exception 'FINANCE_HISTORICAL_LINK_DATA'; end if;
   insert into public.crisdal_finance_requests(request_id,actor_id,action,payload_hash)
     values(p_request,p_actor,'attach_existing_client',digest) on conflict do nothing;

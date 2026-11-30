@@ -2,7 +2,7 @@
 
 import {useState} from "react";
 import {formatMoney,limaDate,parseMoney} from "../../lib/os/finance/operations";
-import {DOCUMENT_LABELS,type ReceiptResults} from "../../lib/os/finance/workspace";
+import {DOCUMENT_LABELS,type ReceiptResults,type WorkspaceAccount} from "../../lib/os/finance/workspace";
 import {useRemoteList} from "./workspace-controls";
 import styles from "./finance.module.css";
 
@@ -103,15 +103,16 @@ export function PurchaseFields({expense,revision,currency}:{expense:string;revis
 
 const emptyClients:{clients:{id:string;name:string}[];total:number}={clients:[],total:0};
 const noMatch={possible:false};
-export function HistoricalClientFields({currency}:{currency:Money}){
+export function HistoricalClientFields({currency,existing}:{currency:Money;existing?:WorkspaceAccount}){
   const [query,setQuery]=useState("");
   const [offset,setOffset]=useState(0);
   const [client,setClient]=useState<{id:string;name:string}>();
-  const [title,setTitle]=useState("");
-  const [event,setEvent]=useState("");
+  const [title,setTitle]=useState(existing?.title??"");
+  const [event,setEvent]=useState(existing?.event_date??"");
   const {list,error,loading}=useRemoteList(query.trim().length>=2?{action:"clients",q:query,offset}:null,emptyClients,0);
   const matches=useRemoteList(client&&title.trim().length>=2?{action:"historical_matches",client:client.id,title,event:event||null,currency}:null,noMatch,0);
   return <>
+    {existing&&<p className={styles.full}>Vincula {existing.title} ({existing.customer}) a una ficha existente. No se crea otro contrato ni se modifican importes, cobros o comprobantes.</p>}
     <div className={styles.picker+" "+styles.full}>
       <div className={styles.inlineTax}>
         <label>Buscar cliente existente<input type="search" value={query} maxLength={100} placeholder="Dos o más letras del nombre" onChange={e=>{setQuery(e.target.value);setOffset(0);}}/></label>
@@ -128,8 +129,11 @@ export function HistoricalClientFields({currency}:{currency:Money}){
         <button type="button" disabled={offset+20>=list.total} onClick={()=>setOffset(n=>n+20)}>Siguientes</button>
       </div>}
     </div>
-    <label>Servicio o evento<input name="title" required maxLength={160} value={title} onChange={e=>setTitle(e.target.value)}/></label>
-    <label>Fecha del evento (opcional)<input type="date" name="eventDate" value={event} onChange={e=>setEvent(e.target.value)}/></label>
+    {existing?<><label className={styles.full}>Motivo de vinculación<textarea name="reason" required minLength={3} maxLength={240}/></label>
+      <label className={styles.checkRow}><input type="checkbox" name="confirmAttach" value="yes" required/><span>Confirmo que esta ficha corresponde al contrato existente.</span></label></>:<>
+      <label>Servicio o evento<input name="title" required maxLength={160} value={title} onChange={e=>setTitle(e.target.value)}/></label>
+      <label>Fecha del evento (opcional)<input type="date" name="eventDate" value={event} onChange={e=>setEvent(e.target.value)}/></label>
+    </>}
     {matches.list.possible&&<p className={styles.full} role="status">Hay un contrato con el mismo servicio o fecha para este cliente. Comprueba que sean contrataciones distintas antes de guardar.</p>}
     {matches.error&&<p className={styles.full} role="status">No se pudo comprobar si hay coincidencias. Puedes revisar la ficha del cliente.</p>}
   </>;

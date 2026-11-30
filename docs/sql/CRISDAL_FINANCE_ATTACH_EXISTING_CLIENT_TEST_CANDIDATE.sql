@@ -18,7 +18,11 @@ begin
  target:=public.crisdal_finance_write(actor,gen_random_uuid(),'account','{"title":"Contrato QA attach","customer":"Nombre histórico","currency":"PEN","date":"2025-04-01","amountMinor":100000}',h);
  receipt:=public.crisdal_finance_write(actor,gen_random_uuid(),'movement',jsonb_build_object('accountId',target,'kind','receipt','currency','PEN','date','2025-04-02','amountMinor',50000,'method','cash','description','Adelanto QA'),h);
  voucher:=public.crisdal_finance_write(actor,gen_random_uuid(),'voucher',jsonb_build_object('accountId',target,'receiptId',receipt,'currency','PEN','date','2025-04-02','amountMinor',50000,'issuerRuc','10000000001','series','EB98','number','1','description','Boleta QA'),h);
- payload:=jsonb_build_object('accountId',target,'clientId',client,'reason','Vinculación comprobada de ensayo');
+ payload:=jsonb_build_object('accountId',target,'clientId',client,'reason','Vinculación comprobada de ensayo','confirmed',true);
+ begin
+  perform public.crisdal_finance_attach_existing_client(actor,gen_random_uuid(),payload-'confirmed',h);
+  raise exception 'expected confirmation safeguard';
+ exception when raise_exception then assert sqlerrm='FINANCE_HISTORICAL_LINK_DATA',sqlerrm; end;
  assert public.crisdal_finance_attach_existing_client(actor,req,payload,h)=target;
  assert public.crisdal_finance_attach_existing_client(actor,req,payload,h)=target;
  assert (select total_minor=100000 and historical_client_id=client and customer='Nombre histórico' from public.crisdal_finance_accounts where id=target);
