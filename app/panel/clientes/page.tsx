@@ -6,5 +6,5 @@ export const dynamic="force-dynamic";
 export default async function Page({ searchParams }: { searchParams: Promise<{ accion?: string }> }){
  const session=await requirePanelSession("clients.read");
  const startCreating=(await searchParams).accion==="nuevo";
- return <PanelShell session={session} currentPath="/panel/clientes"><OperationsClient key={String(startCreating)} startCreating={startCreating} view="clients" canWrite={session.capabilities.includes("clients.write")} canAccept={session.capabilities.includes("finance.write")}/></PanelShell>;
+ return <PanelShell session={session} currentPath="/panel/clientes"><OperationsClient key={String(startCreating)} startCreating={startCreating} view="clients" canWrite={session.capabilities.includes("clients.write")} canReadFinance={session.capabilities.includes("finance.read")} canAccept={session.capabilities.includes("finance.write")}/></PanelShell>;
 }

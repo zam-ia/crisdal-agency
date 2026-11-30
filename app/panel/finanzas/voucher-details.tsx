@@ -6,7 +6,7 @@ import styles from "./finance.module.css";
 const decimal=(minor:number)=>(minor/100).toFixed(2);
 const blank={quantity:"1",description:"",unit:"",total:""};
 type Row={id:number;quantity:string;description:string;unit:string;total:string};
-export const sourceLabels={sunat_original:"Comprobante original SUNAT",commercial_summary:"Resumen comercial",manual_reference:"Referencia manual"} as const;
+export const sourceLabels={sunat_original:"Comprobante original SUNAT",commercial_summary:"Resumen comercial",manual_reference:"Referencia manual",sunat_pdf:"PDF revisado",sunat_xml:"XML revisado"} as const;
 
 export function readVoucherItems(data:FormData):VoucherItem[]{
  const quantities=data.getAll("voucherQuantity"), descriptions=data.getAll("voucherDescription"), units=data.getAll("voucherUnit"), totals=data.getAll("voucherLine");

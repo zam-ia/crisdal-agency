@@ -69,7 +69,7 @@ export type FinanceMovement = {
   expense_class:string|null; description:string; reference:string|null; status:"posted"|"voided"; void_reason:string|null;
 };
 
-export const VOUCHER_SOURCES = ["sunat_original", "commercial_summary", "manual_reference"] as const;
+export const VOUCHER_SOURCES = ["sunat_original", "commercial_summary", "manual_reference", "sunat_pdf", "sunat_xml"] as const;
 export type VoucherSource = (typeof VOUCHER_SOURCES)[number];
 export type VoucherItem = { quantity: number; description: string; unitMinor: number; lineMinor: number };
 /** Transcribe the document, not a tax computation. Never infer a tax rate or proof of payment. */

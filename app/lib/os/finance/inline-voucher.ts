@@ -7,7 +7,7 @@ export function readInlineVoucher(data:FormData,issuerConfigured:boolean){
  const issuerRuc=issuerConfigured?undefined:s("inlineIssuer");
  if(issuerRuc!==undefined&&!/^\d{11}$/.test(issuerRuc))throw new Error("Escribe el RUC de Crisdal de 11 dígitos.");
  const customer=s("inlineCustomer");
- if(!customer||customer.length>160)throw new Error("Escribe el nombre o razón social según SUNAT.");
+ if(customer.length>160)throw new Error("Revisa el nombre o razón social según SUNAT.");
  const documentNumber=s("inlineDocument"),documentType=s("inlineDocumentType");
  if((documentType==="DNI"&&!/^\d{8}$/.test(documentNumber))||(documentType==="RUC"&&!/^\d{11}$/.test(documentNumber))||Boolean(documentType)!==Boolean(documentNumber)||!["","DNI","RUC","CE","PASSPORT","OTHER"].includes(documentType)||documentNumber.length>30)throw new Error("Revisa el tipo y número de documento del cliente.");
  const date=s("inlineDate"),parsedDate=new Date(date+"T00:00:00Z");
