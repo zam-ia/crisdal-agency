@@ -323,6 +323,8 @@ async function main(){
   await form.locator('input[name="amount"]').fill("25.00");
   await form.locator('input[name="date"]').fill(testDate);
   await form.locator('select[name="expenseCategory"]').selectOption("mobility");
+  const mobility="Movilidad de ensayo "+keySuffix;
+  await form.locator('input[name="description"]').fill(mobility);
   await form.getByRole("radio",{name:"Efectivo",exact:true}).check();
   await save(reopened,"Guardar gasto");
   const extra="Segundo pago de ensayo "+keySuffix;
@@ -331,8 +333,7 @@ async function main(){
   }):null;
   await changeMonth(reopened,"2025-04");
   await findButton(reopened,"Movimientos").click();
-  const expense=reopened.locator("article").filter({has:reopened.getByText("Gasto · Movilidad",{exact:true})})
-    .filter({has:findButton(reopened,"Comprobante de gasto")}).first();
+  const expense=reopened.locator("article").filter({has:reopened.getByText("Gasto · "+mobility,{exact:true})});
   await findButton(expense,"Comprobante de gasto").click();
   await form.getByLabel("Proveedor o colaborador").fill("Proveedor sintetico");
   await form.getByLabel("Tipo de comprobante").selectOption("invoice");
