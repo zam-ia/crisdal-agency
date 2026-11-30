@@ -1,3 +1,4 @@
+import {financeWritesEnabled,FINANCE_READ_ONLY_MESSAGE} from "../../../lib/os/finance/runtime";
 import {validOperationFilter} from "../../../lib/os/operation-filters";
 import {JsonBodyError,readBoundedJson} from "../../../lib/os/bounded-json";
 import {z} from "zod";
@@ -136,6 +137,7 @@ export async function POST(request:Request){
  const parsed=schema.safeParse(raw);if(!parsed.success)return respond({error:"Revisa los campos obligatorios y los importes."},422);
  const auth=await authorizePanelApi(request,actionCaps[parsed.data.action],true);if("response" in auth)return auth.response;
  if(parsed.data.action==="quote_accept"&&!auth.session.capabilities.includes("finance.write"))return respond({error:"La confirmación requiere permiso financiero."},403);
+ if(parsed.data.action==="quote_accept"&&!await financeWritesEnabled())return respond({error:FINANCE_READ_ONLY_MESSAGE},423);
  const {requestId,action,...payload}=parsed.data;
  let normalized:Record<string,unknown>={...payload};
  if(parsed.data.action==="quote"||parsed.data.action==="quote_edit"){
@@ -148,6 +150,7 @@ export async function POST(request:Request){
  try{
  const {data,error}=await getSupabaseAdmin().rpc("crisdal_ops_write",{p_actor:auth.session.userId,p_request:requestId,p_action:action,p_payload:normalized,p_ip_hash:fingerprint("panel:operations")});
  if(error){
+  if(error.message==="FINANCE_READ_ONLY")return respond({error:FINANCE_READ_ONLY_MESSAGE},423);
   if(error.code==="23505")return respond({error:"Ya existe un registro con estos datos. Revisa antes de duplicarlo."},409);
   if(error.message==="OPS_FORBIDDEN")return respond({error:"Permiso insuficiente."},403);
   if(error.message==="OPS_QUOTE_STALE")return respond({error:"La cotización cambió. Recarga la página y revisa la versión más reciente."},409);

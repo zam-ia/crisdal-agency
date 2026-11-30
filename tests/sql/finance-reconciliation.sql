@@ -113,7 +113,7 @@ begin
   expense:=public.crisdal_finance_write_expense(actor,gen_random_uuid(),'{"kind":"expense","currency":"PEN","date":"2025-04-16",
     "method":"cash","description":"Compra de ensayo","expenseClass":"other","expenseCategory":"other","amountMinor":2500}',fingerprint);
   perform public.crisdal_finance_save_purchase(actor,gen_random_uuid(),jsonb_build_object('expenseId',expense,'supplier','Proveedor QA',
-    'documentType','invoice','date','2025-04-15','amountMinor',0,'series','F001','number','0001','reviewStatus','reviewed',
+    'documentType','invoice','date','2025-04-15','amountMinor',0,'series','F001','number','0001','taxId','10000000001','reviewStatus','reviewed',
     'privateReference','LOCAL-REFERENCE-ISOLATED'),fingerprint);
   snapshot:=public.crisdal_finance_snapshot(actor,'PEN','2025-04-01');
   assert (snapshot->'totals'->>'expenses_minor')::int=2500;

@@ -4,6 +4,7 @@ import { authorizePanelApi } from "../../../lib/commercial/api-auth";
 import { getSupabaseAdmin } from "../../../lib/supabase-admin";
 import { fingerprint } from "../../../lib/os/security";
 import { getFinanceIssuer } from "../../../lib/os/finance/issuer";
+import { FINANCE_READ_ONLY_MESSAGE } from "../../../lib/os/finance/runtime";
 import { expenseOptions, isExpenseCategory } from "../../../lib/os/finance/expense-categories";
 import { DOCUMENT_PREFERENCES, installmentSchema } from "../../../lib/os/finance/workspace";
 import { CURRENCIES, EXPENSE_CLASSES, FINANCE_LIMIT, PAYMENT_METHODS, limaDate, normalizeVoucher, VOUCHER_SOURCES, validateVoucherDetail } from "../../../lib/os/finance/operations";
@@ -44,6 +45,7 @@ const inputSchema=z.discriminatedUnion("action",[
   z.object({...base,action:z.literal("payment_plan"),accountId:uuid,preference:z.enum(DOCUMENT_PREFERENCES),installments:z.array(installmentSchema).max(12)}),
   z.object({...base,action:z.literal("account"),title:z.string().trim().min(1).max(160),customer:z.string().trim().min(1).max(160),clientId:uuid.optional(),date,eventDate:day.nullable().optional(),currency:z.enum(CURRENCIES),amountMinor:amount,reference:z.string().trim().max(160).nullable().optional()}),
   z.object({...base,action:z.literal("adjust_account"),accountId:uuid,amountMinor:amount,reason,invalidatePlan:z.literal(true).optional()}),
+  z.object({...base,action:z.literal("associate_client"),accountId:uuid,clientId:uuid,previousClientId:uuid.nullable(),confirmed:z.literal(true)}),
   z.object({...base,action:z.literal("movement"),kind:z.enum(["receipt","refund","expense"]),accountId:optionalId,currency:z.enum(CURRENCIES),amountMinor:amount,date,method:z.enum(PAYMENT_METHODS),expenseClass:z.enum(EXPENSE_CLASSES).nullable().optional(),expenseCategory:z.string().refine(isExpenseCategory).optional(),description:z.string().trim().min(1).max(240),reference:z.string().trim().max(160).nullable().optional()}),
   z.object({...base,action:z.literal("void_movement"),id:uuid,reason}),
   z.object({...base,action:z.literal("voucher"),...voucher}),
@@ -54,9 +56,10 @@ const inputSchema=z.discriminatedUnion("action",[
   z.object({...base,action:z.literal("save_purchase"),expenseId:uuid,
     supplier:z.string().trim().max(160).nullable(),documentType:z.enum(["pending","invoice","receipt","honorarium","other"]),
     series:z.string().trim().max(20).nullable(),number:z.string().trim().max(30).nullable(),
-    date:date.nullable(),taxId:z.string().trim().regex(/^[a-zA-Z0-9-]{3,30}$/).nullable(),amountMinor:optionalMinor,
+    date:date.nullable(),taxId:z.string().trim().regex(/^[a-zA-Z0-9. -]{3,30}$/).nullable(),amountMinor:optionalMinor,
     reviewStatus:z.enum(["pending","reviewed","needs_review"]),privateReference:z.string().trim().max(260).nullable(),
-  }).refine(x=>x.documentType!=="pending"||x.reviewStatus!=="reviewed"),
+    sharedExpenseId:uuid.nullable().optional(),confirmShared:z.literal(true).optional(),
+  }),
 ]);
 const filters=z.object({
   currency:z.enum(CURRENCIES), month:z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/),
@@ -104,6 +107,13 @@ const errorMessages:Record<string,string>={
   FINANCE_RECONCILIATION_LEGACY:"Otro comprobante tiene un vínculo histórico con este cobro. Revísalo antes de asignar importes.",
   FINANCE_RECONCILIATION_CONFLICT:"Revisa las asignaciones vigentes desde Conciliar antes de modificar el vínculo, moneda o total.",
   FINANCE_PURCHASE_EXPENSE:"El movimiento ya no es un gasto vigente.",
+  FINANCE_PURCHASE_FIELDS:"Para marcar el comprobante como revisado, completa la fecha, el importe y la identificación del documento. Si está pendiente, deja vacíos los datos de emisión.",
+  FINANCE_PURCHASE_DUPLICATE:"Ya existe un comprobante con la misma identificación. Comprueba la coincidencia y vincula el pago al documento existente si corresponde.",
+  FINANCE_PURCHASE_SHARED:"El comprobante respalda otros pagos. Quita esos vínculos antes de cambiar su identificación.",
+  FINANCE_PURCHASE_LINK:"Revisa la identidad y moneda del comprobante existente y confirma el vínculo.",
+  FINANCE_CLIENT_STALE:"El cliente asociado cambió. Actualiza el contrato para revisar el vínculo vigente.",
+  FINANCE_CLIENT_MISSING:"Selecciona un cliente vigente del CRM.",
+  FINANCE_CLIENT_CONFIRMATION:"Confirma el vínculo del contrato con el cliente seleccionado.",
   FINANCE_RECEIVER_DOCUMENT:"Revisa el tipo y número de documento del receptor.",
   FINANCE_EXPENSE_CATEGORY:"La categoría debe corresponder al destino del gasto.",
 };
@@ -174,6 +184,8 @@ export async function POST(request:Request) {
       ?await db.rpc("crisdal_finance_save_plan",{p_actor:auth.session.userId,p_request:requestId,p_account:parsed.data.accountId,p_preference:parsed.data.preference,p_installments:parsed.data.installments,p_ip_hash:ip})
       :action==="adjust_account"
       ?await db.rpc("crisdal_finance_adjust_historical",{p_actor:auth.session.userId,p_request:requestId,p_payload:normalized,p_ip_hash:ip})
+      :action==="associate_client"
+      ?await db.rpc("crisdal_finance_associate_client",{p_actor:auth.session.userId,p_request:requestId,p_payload:normalized,p_ip_hash:ip})
       :action==="receipt_with_voucher"
       ?await db.rpc("crisdal_finance_receipt_with_voucher",{p_actor:auth.session.userId,p_request:requestId,p_receipt:normalized.receipt,p_voucher:normalized.voucher,p_ip_hash:ip})
       :action==="voucher"||action==="correct_voucher"
@@ -185,6 +197,7 @@ export async function POST(request:Request) {
       ?await db.rpc("crisdal_finance_write_expense",{p_actor:auth.session.userId,p_request:requestId,p_payload:normalized,p_ip_hash:ip})
       :await db.rpc("crisdal_finance_write",{p_actor:auth.session.userId,p_request:requestId,p_action:action,p_payload:normalized,p_ip_hash:ip});
     if(error){
+      if(error.message==="FINANCE_READ_ONLY")return responseError(FINANCE_READ_ONLY_MESSAGE,423);
       if(error.code==="23505")return responseError("Ya existe ese comprobante o registro único.",409);
       if(error.message==="FINANCE_FORBIDDEN")return responseError("Permiso insuficiente.",403);
       if(errorMessages[error.message])return responseError(errorMessages[error.message],409);

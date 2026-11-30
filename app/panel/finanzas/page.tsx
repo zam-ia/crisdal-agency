@@ -1,6 +1,7 @@
 import { requirePanelSession } from "../../lib/os/dal";
 import { PanelShell } from "../../ui/os/panel-shell";
 import { getFinanceIssuer } from "../../lib/os/finance/issuer";
+import { financeWritesEnabled } from "../../lib/os/finance/runtime";
 import { getSupabaseAdmin } from "../../lib/supabase-admin";
 import { type FinanceContext, type WorkspaceAccount } from "../../lib/os/finance/workspace";
 import { z } from "zod";
@@ -26,6 +27,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
  }
  const initialAction=accion==="cobro"||accion==="adelanto"||accion==="abono"||accion==="saldo"?"receipt":accion==="gasto"?"expense":accion==="boleta"?"voucher":undefined;
  const initialCollection=accion==="abono"?"payment":accion==="saldo"?"balance":"advance";
- const canWrite=session.capabilities.includes("finance.write");
- return <PanelShell session={session} currentPath="/panel/finanzas"><FinanceClient key={JSON.stringify([accion,context])} actor={session.userId} initialAction={initialAction} initialCollection={initialCollection} initialCurrency={account?.currency} initialAccount={account} context={context} issuerConfigured={canWrite&&Boolean(getFinanceIssuer().ruc)} canWrite={canWrite}/></PanelShell>;
+ const hasWritePermission=session.capabilities.includes("finance.write");
+ const mode=hasWritePermission?await financeWritesEnabled():true;
+ return <PanelShell session={session} currentPath="/panel/finanzas"><FinanceClient key={JSON.stringify([accion,context])} actor={session.userId} initialAction={initialAction} initialCollection={initialCollection} initialCurrency={account?.currency} initialAccount={account} context={context} issuerConfigured={Boolean(getFinanceIssuer().ruc)} canWrite={hasWritePermission&&mode} readOnly={hasWritePermission&&!mode}/></PanelShell>;
 }

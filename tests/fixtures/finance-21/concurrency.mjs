@@ -6,7 +6,9 @@ import {once} from "node:events";
 import {createInterface} from "node:readline";
 
 const pg=process.env.FINANCE_PSQL||"psql";
-const args=["-X","-Atq","-v","ON_ERROR_STOP=1","-h","127.0.0.1","-p","55482","-U","postgres","-d","crisdal_finance_21_final_qa"];
+const releaseCandidate=process.argv.includes("--rc");
+const args=["-X","-Atq","-v","ON_ERROR_STOP=1","-h","127.0.0.1","-p","55482","-U","postgres","-d",
+  releaseCandidate?"crisdal_finance_rc_qa":"crisdal_finance_21_final_qa"];
 const actor=randomUUID(),auth=randomUUID(),request=randomUUID(),audit="f".repeat(64);
 function query(input){
   const run=spawnSync(pg,args,{encoding:"utf8",input,windowsHide:true});
@@ -69,4 +71,17 @@ await hold(`update public.crisdal_finance_vouchers set description='After correc
 });
 assert.deepEqual(readExport(),["After correction","After correction"]);
 assert.deepEqual(descriptions(readWorkbook().reconciliation),["After correction","After correction"]);
+if(releaseCandidate){
+  const expense=()=>query(`select public.crisdal_finance_write('${actor}',gen_random_uuid(),'movement',
+    '{"kind":"expense","currency":"PEN","date":"2024-10-15","amountMinor":5000,"method":"transfer","expenseClass":"other","description":"Concurrent QA"}','${audit}');`);
+  const e1=expense(),e2=expense();
+  const spend=id=>`select public.crisdal_finance_save_purchase('${actor}',gen_random_uuid(),jsonb_build_object(
+    'expenseId','${id}','documentType','invoice','taxId','10000000001','series','F055','number','${first.slice(0,8)}',
+    'reviewStatus','reviewed','date','2024-10-15','amountMinor',10000),'${audit}');`;
+  await hold(spend(e1),()=>{
+    assert.throws(()=>query("set lock_timeout='300ms'; "+spend(e2)),/lock timeout/);
+  });
+  assert.throws(()=>query(spend(e2)),/FINANCE_PURCHASE_DUPLICATE/);
+  assert.equal(query(`select count(*) from public.crisdal_finance_purchase_documents where expense_id in ('${e1}','${e2}');`),"1");
+}
 console.log("FINANCE_21_CONCURRENCY_OK");

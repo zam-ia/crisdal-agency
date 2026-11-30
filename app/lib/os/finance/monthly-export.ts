@@ -13,11 +13,13 @@ export function monthlyMovements(rows:readonly FinanceMovement[]){return encodeC
 
 export type PurchaseExportRow={expense_id:string;supplier_name:string|null;type:string;series:string|null;number:string|null;
   issued_on:string|null;tax_id:string|null;documented_minor:number|null;review_status:string;currency:string;
-  occurred_on:string;paid_minor:number;movement_status:string};
+  occurred_on:string;paid_minor:number;movement_status:string;shared_document_expense_id?:string|null;possible_duplicate?:boolean};
 export function purchaseRows(rows:readonly PurchaseExportRow[]){
   return [["ID gasto","Proveedor","Tipo de comprobante","Serie","Número","Fecha de emisión","Identificación fiscal",
-    "Moneda","Importe documentado","Estado documental","Fecha del gasto","Importe pagado","Estado del movimiento"],
+    "Moneda","Importe documentado","Estado documental","Fecha del gasto","Importe pagado","Estado del movimiento",
+    "ID del gasto con documento compartido","Posible coincidencia fiscal"],
     ...rows.map(d=>[d.expense_id,d.supplier_name,d.type,d.series,d.number,d.issued_on,d.tax_id,d.currency,
-      money(d.documented_minor),d.review_status,d.occurred_on,money(d.paid_minor),d.movement_status])];
+      money(d.documented_minor),d.review_status,d.occurred_on,money(d.paid_minor),d.movement_status,
+      d.shared_document_expense_id,d.possible_duplicate?"Sí":""])];
 }
 export function monthlyPurchases(rows:readonly PurchaseExportRow[]){return encodeCsv(purchaseRows(rows));}
