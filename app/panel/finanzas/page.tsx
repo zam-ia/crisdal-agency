@@ -5,6 +5,7 @@ import { getSupabaseAdmin } from "../../lib/supabase-admin";
 import { type FinanceContext, type WorkspaceAccount } from "../../lib/os/finance/workspace";
 import { z } from "zod";
 import { FinanceClient } from "./finance-client";
+import { financeReadOnly } from "../../lib/os/finance/write-mode";
 export const metadata = { title:"Finanzas | Crisdal OS", robots:{index:false,follow:false} };
 export const dynamic="force-dynamic";
 const contextSchema = z.object({client:z.uuid().optional(),project:z.uuid().optional(),account:z.uuid().optional()});
@@ -27,5 +28,5 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
  const initialAction=accion==="cobro"||accion==="adelanto"||accion==="abono"||accion==="saldo"?"receipt":accion==="gasto"?"expense":accion==="boleta"?"voucher":undefined;
  const initialCollection=accion==="abono"?"payment":accion==="saldo"?"balance":"advance";
  const canWrite=session.capabilities.includes("finance.write");
- return <PanelShell session={session} currentPath="/panel/finanzas"><FinanceClient key={JSON.stringify([accion,context])} actor={session.userId} initialAction={initialAction} initialCollection={initialCollection} initialCurrency={account?.currency} initialAccount={account} context={context} issuerConfigured={canWrite&&Boolean(getFinanceIssuer().ruc)} canWrite={canWrite}/></PanelShell>;
+ return <PanelShell session={session} currentPath="/panel/finanzas"><FinanceClient key={JSON.stringify([accion,context])} actor={session.userId} initialAction={initialAction} initialCollection={initialCollection} initialCurrency={account?.currency} initialAccount={account} context={context} issuerConfigured={canWrite&&Boolean(getFinanceIssuer().ruc)} canWrite={canWrite} readOnly={financeReadOnly(process.env.CRISDAL_FINANCE_READ_ONLY)}/></PanelShell>;
 }

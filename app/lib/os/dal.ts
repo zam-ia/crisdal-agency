@@ -5,6 +5,7 @@ import { createOsAuthRepository } from "./auth-repository";
 import { resolveSession, sessionCan } from "./auth-service";
 import { createOsSupabaseAuthClient } from "./supabase-auth";
 import type { Capability } from "./capabilities";
+import { financeReadOnly, restrictFinanceCapabilities } from "./finance/write-mode";
 
 export async function getPanelSession() {
   try {
@@ -21,7 +22,11 @@ export async function getPanelSession() {
       providerSessionId,
       repository: createOsAuthRepository(),
     });
-    return session?.authUserId === authUserId ? session : null;
+    if (!session || session.authUserId !== authUserId) return null;
+    return {
+      ...session,
+      capabilities: restrictFinanceCapabilities(session.capabilities, financeReadOnly(process.env.CRISDAL_FINANCE_READ_ONLY)),
+    };
   } catch {
     return null;
   }

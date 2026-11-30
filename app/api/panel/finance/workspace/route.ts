@@ -6,6 +6,7 @@ import { getFinanceIssuer } from "../../../../lib/os/finance/issuer";
 import { CURRENCIES, normalizeVoucher } from "../../../../lib/os/finance/operations";
 import { getSupabaseAdmin } from "../../../../lib/supabase-admin";
 import { fingerprint } from "../../../../lib/os/security";
+import { financeReadOnly, FINANCE_READ_ONLY_MESSAGE } from "../../../../lib/os/finance/write-mode";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };
@@ -66,6 +67,7 @@ export async function POST(request: Request) {
         .eq("expense_id",input.expense).maybeSingle();
       return error?unavailable():reply({document:data});
     }
+    if (input.action === "cancel_request" && financeReadOnly(process.env.CRISDAL_FINANCE_READ_ONLY)) return reply({error:FINANCE_READ_ONLY_MESSAGE},403);
     if (!auth.session.capabilities.includes("finance.write")) return reply({ error: "Permiso insuficiente." }, 403);
     if(input.action==="clients"){
       const {data,error}=await db.rpc("crisdal_finance_find_clients",{p_actor:actor,p_query:input.q,p_offset:input.offset});

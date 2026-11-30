@@ -8,6 +8,7 @@ import {getPanelSession} from "../../../lib/os/dal";
 import type {Capability} from "../../../lib/os/capabilities";
 import {priceQuote} from "../../../lib/os/quotes/pricing";
 import {FINANCE_LIMIT,limaDate} from "../../../lib/os/finance/operations";
+import {financeReadOnly,FINANCE_READ_ONLY_MESSAGE} from "../../../lib/os/finance/write-mode";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store"};
@@ -135,6 +136,7 @@ export async function POST(request:Request){
  let raw:unknown;try{raw=await readBoundedJson(request,32000);}catch(error){return respond({error:error instanceof JsonBodyError?error.message:"Datos inválidos."},error instanceof JsonBodyError?error.status:400);}
  const parsed=schema.safeParse(raw);if(!parsed.success)return respond({error:"Revisa los campos obligatorios y los importes."},422);
  const auth=await authorizePanelApi(request,actionCaps[parsed.data.action],true);if("response" in auth)return auth.response;
+ if(parsed.data.action==="quote_accept"&&financeReadOnly(process.env.CRISDAL_FINANCE_READ_ONLY))return respond({error:FINANCE_READ_ONLY_MESSAGE},403);
  if(parsed.data.action==="quote_accept"&&!auth.session.capabilities.includes("finance.write"))return respond({error:"La confirmación requiere permiso financiero."},403);
  const {requestId,action,...payload}=parsed.data;
  let normalized:Record<string,unknown>={...payload};

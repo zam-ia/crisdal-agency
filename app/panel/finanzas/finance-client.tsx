@@ -46,7 +46,7 @@ function BreakEven({currency,fixed}:{currency:Currency;fixed:number}){
 function collectionAmount(account:WorkspaceAccount,action:CollectionAction){
  const suggested=suggestedCollection(account,action);return suggested===null?"":decimal(suggested);
 }
-export function FinanceClient({actor,canWrite,initialAction,initialCollection="advance",issuerConfigured=false,initialCurrency="PEN",initialAccount,context}:{actor:string;canWrite:boolean;initialAction?:"receipt"|"expense"|"voucher";initialCollection?:CollectionAction;issuerConfigured?:boolean;initialCurrency?:Currency;initialAccount?:WorkspaceAccount;context?:FinanceContext}){
+export function FinanceClient({actor,canWrite,readOnly=false,initialAction,initialCollection="advance",issuerConfigured=false,initialCurrency="PEN",initialAccount,context}:{actor:string;canWrite:boolean;readOnly?:boolean;initialAction?:"receipt"|"expense"|"voucher";initialCollection?:CollectionAction;issuerConfigured?:boolean;initialCurrency?:Currency;initialAccount?:WorkspaceAccount;context?:FinanceContext}){
  const router=useRouter();
  const [currency,setCurrency]=useState<Currency>(initialCurrency);
  const [month,setMonth]=useState(()=>limaDate().slice(0,7));
@@ -283,6 +283,7 @@ export function FinanceClient({actor,canWrite,initialAction,initialCollection="a
  const isVoid=draft?.kind==="voidMovement"||draft?.kind==="voidVoucher";
  return <div className={styles.page}>
  <header className={styles.header}><div><span className={styles.eyebrow}>CRISDAL OS · CONTROL FINANCIERO</span><h1>Tu dinero, claro.</h1><p>Lo que entró, lo que salió y lo que todavía te deben. Las boletas se registran aquí, pero se emiten únicamente en SUNAT.</p></div><div className={styles.filters}><label>Mes<input type="month" min="2000-01" max="2099-12" value={month} disabled={busy} onChange={e=>{if(e.target.value)switchFilters(currency,e.target.value);}}/></label><label>Moneda<select value={currency} disabled={busy} onChange={e=>switchFilters(e.target.value as Currency,month)}><option value="PEN">Soles (PEN)</option><option value="USD">Dólares (USD)</option></select></label></div></header>
+ {readOnly&&<p className={styles.error} role="status">Finanzas está temporalmente en modo solo lectura. Puedes consultar y exportar tus registros.</p>}
  {notice&&<div className={styles.success} role="status">{notice} {followup&&<button type="button" onClick={()=>open(followup)}>Registrar comprobante SUNAT</button>}</div>}
  {marker&&!busy&&<div className={styles.error}><p>Hay una solicitud sin verificar.</p><div className={styles.rowActions}><button type="button" disabled={checking} onClick={()=>void verifyRequest()}>{checking?"Consultando…":"Verificar guardado"}</button>{checkedMarker&&<button type="button" disabled={checking} onClick={()=>void verifyRequest(true)}>Cerrar intento pendiente</button>}</div></div>}
  {error?<section className={styles.section}><h2>Finanzas no está disponible</h2><p>{error} No se mostrarán saldos ficticios.</p><button type="button" onClick={()=>setRevision(x=>x+1)}>Reintentar</button></section>:!current?<section className={styles.section} aria-busy="true">Cargando información financiera…</section>:<>
