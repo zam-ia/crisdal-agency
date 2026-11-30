@@ -24,6 +24,7 @@
     "react-dom": "19.2.6",
     "saxes": "6.0.0",
     "sharp": "^0.35.4",
+    "write-excel-file": "4.1.1",
     "zod": "^4.6.5"
   },
   "devDependencies": {

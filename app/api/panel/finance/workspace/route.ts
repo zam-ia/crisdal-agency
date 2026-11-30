@@ -5,6 +5,7 @@ import { readBoundedJson } from "../../../../lib/os/bounded-json";
 import { getFinanceIssuer } from "../../../../lib/os/finance/issuer";
 import { CURRENCIES, normalizeVoucher } from "../../../../lib/os/finance/operations";
 import { getSupabaseAdmin } from "../../../../lib/supabase-admin";
+import { fingerprint } from "../../../../lib/os/security";
 
 export const runtime = "nodejs";
 const headers = { "Cache-Control": "private, no-store" };
@@ -16,7 +17,13 @@ const schema = z.discriminatedUnion("action", [
     account: id.optional(), client: id.optional(), project: id.optional() }),
   z.object({ action: z.literal("receipts"), account: id, q: query, offset }),
   z.object({ action: z.literal("overview"), currency: z.enum(CURRENCIES) }),
+  z.object({ action: z.literal("reconciliation"), voucher: id }),
+  z.object({ action: z.literal("purchase"), expense: id }),
+  z.object({ action: z.literal("clients"), q: query, offset }),
+  z.object({ action: z.literal("historical_matches"), client: id, currency: z.enum(CURRENCIES),
+    title: z.string().trim().min(2).max(160), event: z.iso.date().nullable() }),
   z.object({ action: z.literal("request"), requestId: id, combined: z.boolean() }),
+  z.object({ action: z.literal("cancel_request"), requestId: id, combined: z.boolean() }),
   z.object({ action: z.literal("document"), issuerRuc: z.string().regex(/^\d{11}$/), series: z.string().max(8).optional(), number: z.string().max(16).optional() }),
 ]);
 
@@ -49,14 +56,48 @@ export async function POST(request: Request) {
       const {data,error}=await db.rpc("crisdal_finance_work_overview",{p_actor:actor,p_currency:input.currency});
       return error||!data?unavailable():reply(data);
     }
+    if(input.action==="reconciliation"){
+      const {data,error}=await db.rpc("crisdal_finance_reconciliation_details",{p_actor:actor,p_voucher:input.voucher});
+      return error?unavailable():data?reply(data):reply({error:"Comprobante no disponible."},404);
+    }
+    if(input.action==="purchase"){
+      const {data,error}=await db.from("crisdal_finance_purchase_documents")
+        .select("supplier_name,type,series,number,issued_on,tax_id,documented_minor,review_status,private_reference")
+        .eq("expense_id",input.expense).maybeSingle();
+      return error?unavailable():reply({document:data});
+    }
     if (!auth.session.capabilities.includes("finance.write")) return reply({ error: "Permiso insuficiente." }, 403);
+    if(input.action==="clients"){
+      const {data,error}=await db.rpc("crisdal_finance_find_clients",{p_actor:actor,p_query:input.q,p_offset:input.offset});
+      return error||!data?unavailable():reply(data);
+    }
+    if(input.action==="historical_matches"){
+      const norm=(s:string)=>s.toLowerCase().trim().replace(/\s+/g," ");
+      const checks=await Promise.all([
+        db.rpc("crisdal_finance_find_accounts",{p_actor:actor,p_currency:input.currency,p_query:input.title.slice(0,100),p_account:null,p_client:input.client,p_project:null,p_offset:0}),
+        input.event?db.rpc("crisdal_finance_find_accounts",{p_actor:actor,p_currency:input.currency,p_query:input.event,p_account:null,p_client:input.client,p_project:null,p_offset:0}):null,
+      ]);
+      if(checks.some(result=>result?.error))return unavailable();
+      const possible=checks.some(result=>result?.data?.accounts?.some((account:{title:string;event_date:string|null})=>
+        norm(account.title)===norm(input.title)||(input.event&&account.event_date===input.event)));
+      return reply({possible});
+    }
+    if (input.action === "cancel_request") {
+      const {data,error}=await db.rpc("crisdal_finance_cancel_request",{
+        p_actor:actor,p_request:input.requestId,p_combined:input.combined,
+        p_ip_hash:fingerprint(request.headers.get("x-real-ip")||"finance:unknown"),
+      });
+      if(error?.message==="FINANCE_FORBIDDEN")return reply({error:"Permiso insuficiente."},403);
+      return error||!data?unavailable():reply({state:data});
+    }
     if (input.action === "request") {
       const requestId = input.requestId.toLowerCase();
       const derived = createHash("md5").update("crisdal:receipt+voucher:receipt:" + requestId).digest("hex");
       const compoundId = derived.replace(/^(........)(....)(....)(....)/, "$1-$2-$3-$4-");
       const { data, error } = await db.from("crisdal_finance_requests")
-        .select("result_id").eq("actor_id", actor).eq("request_id", input.combined ? compoundId : requestId).maybeSingle();
-      return error ? unavailable() : reply({ recorded: Boolean(data?.result_id) });
+        .select("action,result_id").eq("actor_id", actor).eq("request_id", input.combined ? compoundId : requestId).maybeSingle();
+      return error ? unavailable() : reply({recorded:Boolean(data?.result_id),
+        state:data?.result_id?"recorded":data?.action==="cancelled"?"cancelled":"pending"});
     }
     const issuer = getFinanceIssuer();
     if (issuer.invalid) return reply({ error: "Revisa la configuración del emisor." }, 422);

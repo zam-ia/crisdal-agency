@@ -1,9 +1,8 @@
-import {parseSunatPdfText} from "./document-import";
+import {parseSunatPdfText,pdfTextRows} from "./document-import";
 
 export const MAX_VOUCHER_BYTES = 4 * 1024 * 1024;
 const MAX_PAGES = 4;
 const MAX_TEXT = 45000;
-type TextRow = { y: number; parts: { x: number; value: string }[] };
 
 export async function readSunatPdf(file: File) {
   if (file.type !== "application/pdf" || !file.size || file.size > MAX_VOUCHER_BYTES) {
@@ -17,35 +16,35 @@ export async function readSunatPdf(file: File) {
     data, stopAtErrors: true, enableXfa: false,
     disableFontFace: true, useSystemFonts: false, useWasm: false, useWorkerFetch: false,
   });
-  job.onPassword = () => { void job.destroy().catch(() => {}); };
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     const deadline = new Promise<never>((_, reject) => {
       timeout = setTimeout(() => reject(new Error("La lectura tardó demasiado. Usa el registro manual.")), 12000);
     });
+    const encrypted = new Promise<never>((_,reject)=>{
+      job.onPassword=()=>reject(new Error("El PDF está protegido con contraseña. Usa el registro manual."));
+    });
     const read = async () => {
-      const document = await job.promise;
+      const document = await job.promise.catch(()=>{
+        throw new Error("El PDF está dañado o no se puede leer. Usa el registro manual.");
+      });
       if (document.numPages > MAX_PAGES) throw new Error("El PDF supera el límite de cuatro páginas.");
       let result = "";
       for (let i = 1; i <= document.numPages; i++) {
         const page = await document.getPage(i);
         const content = await page.getTextContent();
-        const rows: TextRow[] = [];
+        const parts: {x:number;y:number;value:string}[] = [];
         for (const item of content.items) {
           if (!("str" in item) || !item.str.trim()) continue;
           const [x, y] = item.transform.slice(4);
-          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-          const previous = rows.at(-1);
-          const row: TextRow = previous && Math.abs(previous.y - y) < 2 ? previous : { y, parts: [] };
-          if (row !== previous) rows.push(row);
-          row.parts.push({ x, value: item.str });
+          parts.push({x,y,value:item.str});
         }
-        result += rows.map(r => r.parts.sort((a, b) => a.x - b.x).map(part => part.value).join(" ")).join("\n") + "\n";
+        result += pdfTextRows(parts).join("\n") + "\n";
         if (result.length > MAX_TEXT) throw new Error("El documento supera el límite de lectura.");
       }
       return parseSunatPdfText(result);
     };
-    return await Promise.race([read(), deadline]);
+    return await Promise.race([read(),deadline,encrypted]);
   } finally {
     clearTimeout(timeout);
     await job.destroy().catch(() => {});

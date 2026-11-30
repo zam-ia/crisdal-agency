@@ -11,10 +11,11 @@ const moneyInput = (minor: number) => (minor / 100).toFixed(2);
 const emptyAccounts: AccountResults = { accounts: [], total: 0 };
 const emptyReceipts: ReceiptResults = { receipts: [], total: 0 };
 
-function useRemoteList<T>(payload: object, initial: T, revision: number) {
+export function useRemoteList<T>(payload: object|null, initial: T, revision: number) {
   const key = JSON.stringify(payload);
   const [state, setState] = useState<{ key: string; result: T; error: string }>();
   useEffect(() => {
+    if(key==="null")return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
       void financeWorkspace<T>(JSON.parse(key), abort.signal).then(
@@ -24,7 +25,7 @@ function useRemoteList<T>(payload: object, initial: T, revision: number) {
     }, 225);
     return () => { clearTimeout(timer); abort.abort(); };
   }, [key, initial, revision]);
-  return { list: state?.key === key ? state.result : initial, loading: state?.key !== key, error: state?.key === key ? state.error : "" };
+  return { list: state?.key === key ? state.result : initial, loading: key!=="null"&&state?.key !== key, error: state?.key === key ? state.error : "" };
 }
 
 type AccountPickerProps = {
@@ -90,15 +91,15 @@ export function ReceiptPicker({ account, linked, voucherReceipt, currency, revis
   </div>;
 }
 
-export function AccountDirectory({ currency, context, revision, children }: {
-  currency: Currency; context?: FinanceContext; revision: number; children: (account: WorkspaceAccount) => React.ReactNode;
+export function AccountDirectory({ currency, context, revision, children, embedded=false }: {
+  currency?: Currency; context?: FinanceContext; revision: number; children: (account: WorkspaceAccount) => React.ReactNode; embedded?:boolean;
 }) {
   const [q, setQ] = useState("");
   const [offset, setOffset] = useState(0);
   const [retry, setRetry] = useState(0);
   const { list, loading, error } = useRemoteList({ action: "accounts", currency, ...context, q, offset }, emptyAccounts, revision + retry);
   return <div className={styles.directory}>
-    <label>Buscar por cobrar<input type="search" value={q} maxLength={100} placeholder="Cliente, servicio o fecha" onChange={e => { setQ(e.target.value); setOffset(0); }}/></label>
+    {!embedded&&<label>Buscar por cobrar<input type="search" value={q} maxLength={100} placeholder="Cliente, servicio o fecha" onChange={e => { setQ(e.target.value); setOffset(0); }}/></label>}
     <p role={error ? "alert" : "status"}>{error || (loading ? "Buscando…" : list.total + " contratos encontrados")}</p>
     {error && <button type="button" onClick={() => setRetry(n => n + 1)}>Reintentar</button>}
     {list.accounts.map(account => <article className={styles.balanceCard} key={account.id}>
@@ -113,6 +114,7 @@ export function AccountDirectory({ currency, context, revision, children }: {
         <div><dt>Costos directos pagados</dt><dd>{formatMoney(account.direct_cost_minor, account.currency)}</dd></div>
         <div><dt>Contribución estimada</dt><dd>{formatMoney(account.total_minor - account.direct_cost_minor, account.currency)}</dd></div>
         <div><dt>Flujo del contrato</dt><dd>{formatMoney(account.received_minor - account.refunded_minor - account.direct_cost_minor, account.currency)}</dd></div>
+        <div><dt>Vencimiento confirmado pendiente</dt><dd>{account.next_due_on??"Sin fecha confirmada"}</dd></div>
       </dl>
       {account.installments?.length ? <ul className={styles.installmentSummary}>{account.installments.map((item, i) =>
         <li key={i}>{item.label} · {formatMoney(item.amountMinor, account.currency)}{item.dueOn ? " · " + item.dueOn : ""}</li>)}</ul> : null}
@@ -171,25 +173,26 @@ export function readInstallments(data: FormData, target: number) {
 
 type WorkOverview = {
   reviewCount: number;
-  reviews: { id: string; account_id: string; occurred_on: string; amount_minor: number; description: string;
-    state: "needs_review" | "partially_linked" | "pending_review"; status: "posted" | "voided" }[];
+  reviews: { id: string; account_id: string|null; occurred_on: string; amount_minor: number; description: string;
+    state: "needs_review" | "partially_linked" | "pending_review"; status: string; kind: "receipt"|"refund"|"voucher" }[];
   upcoming: { id: string; title: string; label: string; due_on: string; pending_minor: number }[];
 };
 const emptyOverview: WorkOverview = { reviewCount: 0, reviews: [], upcoming: [] };
 
-export function FinanceOverview({ currency, revision, onAccount, recent }: {
-  currency: Currency; revision: number; onAccount: (id: string) => void; recent: FinanceMovement[];
+export function FinanceOverview({ currency, revision, onAccount, onVoucher, recent }: {
+  currency: Currency; revision: number; onAccount: (id: string) => void; onVoucher:(month:string)=>void; recent: FinanceMovement[];
 }) {
   const { list, loading, error } = useRemoteList({ action: "overview", currency }, emptyOverview, revision);
   return <>
     <section className={styles.section}>
       <h2>Seguimiento de comprobantes</h2>
       {error ? <p role="alert">{error}</p> : loading ? <p aria-busy="true">Consultando comprobantes…</p> :
-        <><p>{list.reviewCount ? list.reviewCount + " cobros por revisar en " + currency + ". Se muestran hasta 12." : "Sin cobros con seguimiento pendiente."}</p>
-          {list.reviews.map(r => <article className={styles.balanceCard} key={r.id}>
-            <strong>{r.description} · {formatMoney(r.amount_minor, currency)}</strong>
-            <span>{r.occurred_on} · {DOCUMENT_LABELS[r.state]}{r.status === "voided" ? " · Cobro anulado" : ""}</span>
-            <button type="button" onClick={() => onAccount(r.account_id)}>Ver contrato</button>
+        <><p>{list.reviewCount ? list.reviewCount + " registros por revisar en " + currency + ". Se muestran hasta 12." : "Sin registros con seguimiento pendiente."}</p>
+          {list.reviews.map(r => <article className={styles.balanceCard} key={r.kind+":"+r.id}>
+            <strong>{({receipt:"Cobro",refund:"Devolución",voucher:"Boleta"})[r.kind]} · {r.description} · {formatMoney(r.amount_minor, currency)}</strong>
+            <span>{r.occurred_on} · {DOCUMENT_LABELS[r.state]}{r.status === "voided" ? " · Cobro anulado" : r.status==="external_void"?" · Baja informada":""}</span>
+            {r.kind==="voucher"?<button type="button" onClick={()=>onVoucher(r.occurred_on.slice(0,7))}>Ver boletas del mes</button>
+              :r.account_id?<button type="button" onClick={()=>onAccount(r.account_id!)}>Ver contrato</button>:null}
           </article>)}</>}
     </section>
     <section className={styles.section}>

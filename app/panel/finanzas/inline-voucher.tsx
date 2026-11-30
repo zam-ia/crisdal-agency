@@ -57,10 +57,13 @@ function VoucherFields({ invoice, voucher, issuerConfigured, customer, amount, d
       </select></label>
     </div>
     <details className={styles.full}>
-      <summary>IGV y descuento, si figuran en el comprobante</summary>
+      <summary>IGV, descuento y bases consignadas</summary>
       <div className={styles.inlineTax}>
         <label>IGV consignado <input name="inlineIgv" inputMode="decimal" placeholder="Sin dato" defaultValue={minorInput(invoice ? invoice.igvMinor : voucher?.igv_minor)}/></label>
         <label>Descuento consignado <input name="inlineDiscount" inputMode="decimal" placeholder="Sin dato" defaultValue={minorInput(invoice ? invoice.discountMinor : voucher?.discount_minor)}/></label>
+        <label>Operación gravada <input name="inlineTaxed" inputMode="decimal" placeholder="Sin dato" defaultValue={minorInput(invoice ? invoice.taxBases.taxed : voucher?.taxed_minor)}/></label>
+        <label>Operación exonerada <input name="inlineExempt" inputMode="decimal" placeholder="Sin dato" defaultValue={minorInput(invoice ? invoice.taxBases.exempt : voucher?.exempt_minor)}/></label>
+        <label>Operación inafecta <input name="inlineUnaffected" inputMode="decimal" placeholder="Sin dato" defaultValue={minorInput(invoice ? invoice.taxBases.unaffected : voucher?.unaffected_minor)}/></label>
       </div>
       <p className={styles.hint}>Cero si el original dice 0.00. Deja el campo vacío si no figura.</p>
     </details>

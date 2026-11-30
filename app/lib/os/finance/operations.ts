@@ -65,6 +65,7 @@ export type FinanceAccount = {
   received_minor:number; refunded_minor:number; pending_minor:number; direct_cost_minor:number;
 };
 export type FinanceMovement = {
+  purchase_review?: "pending"|"reviewed"|"needs_review"|null;
   expense_category?: ExpenseCategory | null;
   id:string; account_id:string|null; kind:"receipt"|"refund"|"expense";
   currency:"PEN"|"USD"; amount_minor:number; occurred_on:string; method:string;
@@ -93,6 +94,11 @@ export function validateVoucherDetail(items: readonly VoucherItem[], discountMin
 }
 
 export type FinanceVoucher = {
+  allocation_rows?: {receipt_id:string;amount_minor:number}[];
+  reconciliation_revision?: number;
+  taxed_minor?: number|null;
+  exempt_minor?: number|null;
+  unaffected_minor?: number|null;
   id:string; account_id:string|null; receipt_id:string|null; issuer_ruc:string; series:string; number:string;
   issued_on:string; currency:"PEN"|"USD"; total_minor:number; igv_minor:number|null; customer:string;
   document_type:string|null; document_number:string|null; description:string; status:"recorded"|"corrected"|"external_void";

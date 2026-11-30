@@ -13,15 +13,14 @@ import { type FinanceContext, type WorkspaceAccount, type CollectionAction, type
 import { EXPENSE_CATEGORIES, expenseOptions, isExpenseCategory } from "../../lib/os/finance/expense-categories";
 import { AccountDirectory, AccountPicker, FinanceOverview, PaymentPlanFields, ReceiptPicker, readInstallments } from "./workspace-controls";
 import { financeWorkspace } from "./workspace-request";
+import { clearFinanceRequest, financeRequestKey, readFinanceRequest, reserveFinanceRequest, restoreFinanceRequest, type FinanceRequestMarker, type FinanceRequestState } from "../../lib/os/finance/request-marker";
+import { AllocationFields, HistoricalClientFields, PurchaseFields } from "./document-controls";
 
 type Currency="PEN"|"USD";
 type Tab="summary"|"accounts"|"movements"|"vouchers";
-type Draft={kind:"account"|"plan"|"adjust"|"receipt"|"refund"|"expense"|"voucher"|"correct"|"voidMovement"|"voidVoucher";account?:WorkspaceAccount;collection?:CollectionAction;movement?:FinanceMovement;voucher?:FinanceVoucher};
+type Draft={kind:"account"|"plan"|"adjust"|"receipt"|"refund"|"expense"|"voucher"|"correct"|"voidMovement"|"voidVoucher"|"allocate"|"purchase";account?:WorkspaceAccount;collection?:CollectionAction;movement?:FinanceMovement;voucher?:FinanceVoucher};
 const expenseConcept=(value:string)=>isExpenseCategory(value)?EXPENSE_CATEGORIES[value]:"";
 const methodLabels:Record<string,string>={yape:"Yape",plin:"Plin",cash:"Efectivo",transfer:"Transferencia",card:"Tarjeta",other:"Otro"};
-const requestKey="crisdal-finance-pending-v2";
-type RequestMarker={requestId:string;combined:boolean};
-function rememberRequest(value:RequestMarker|null){try{if(value)sessionStorage.setItem(requestKey,JSON.stringify(value));else sessionStorage.removeItem(requestKey);}catch{/* El almacenamiento local puede estar deshabilitado. */}}
 const movementLabels:Record<string,string>={receipt:"Cobro",refund:"Devolución",expense:"Gasto"};
 const expenseLabels:Record<string,string>={direct:"Directo del evento",fixed:"Fijo del negocio",other:"Otro gasto"};
 const decimal=(minor:number)=> (minor/100).toFixed(2);
@@ -47,7 +46,7 @@ function BreakEven({currency,fixed}:{currency:Currency;fixed:number}){
 function collectionAmount(account:WorkspaceAccount,action:CollectionAction){
  const suggested=suggestedCollection(account,action);return suggested===null?"":decimal(suggested);
 }
-export function FinanceClient({canWrite,initialAction,issuerConfigured=false,initialCurrency="PEN",initialAccount,context}:{canWrite:boolean;initialAction?:"receipt"|"expense"|"voucher";issuerConfigured?:boolean;initialCurrency?:Currency;initialAccount?:WorkspaceAccount;context?:FinanceContext}){
+export function FinanceClient({actor,canWrite,initialAction,initialCollection="advance",issuerConfigured=false,initialCurrency="PEN",initialAccount,context}:{actor:string;canWrite:boolean;initialAction?:"receipt"|"expense"|"voucher";initialCollection?:CollectionAction;issuerConfigured?:boolean;initialCurrency?:Currency;initialAccount?:WorkspaceAccount;context?:FinanceContext}){
  const router=useRouter();
  const [currency,setCurrency]=useState<Currency>(initialCurrency);
  const [month,setMonth]=useState(()=>limaDate().slice(0,7));
@@ -58,7 +57,7 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
  const [loadError,setLoadError]=useState("");
  const [notice,setNotice]=useState("");
  const [formError,setFormError]=useState("");
- const [draft,setDraft]=useState<Draft|null>(()=>canWrite&&initialAction?{kind:initialAction,account:initialAccount,collection:"advance"}:null);
+ const [draft,setDraft]=useState<Draft|null>(()=>canWrite&&initialAction?{kind:initialAction,account:initialAccount,collection:initialCollection}:null);
  const [expenseClass,setExpenseClass]=useState<keyof typeof expenseOptions>(initialAccount?"direct":"other");
  const [method,setMethod]=useState("");
  const [accountChoice,setAccountChoice]=useState(initialAccount?.id ?? "");
@@ -66,15 +65,17 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
  const [formVersion,setFormVersion]=useState(0);
  const formHeading=useRef<HTMLHeadingElement>(null);
  const [followup,setFollowup]=useState<Draft|null>(null);
- const [marker,setMarker]=useState<RequestMarker|null>(null);
+ const [marker,setMarker]=useState<FinanceRequestMarker|null>(null);
  const [checkedMarker,setCheckedMarker]=useState(false);
+ const [checking,setChecking]=useState(false);
  const [continueToVoucher,setContinueToVoucher]=useState(false);
- const [receiptValues,setReceiptValues]=useState(()=>({amount:initialAccount&&initialAction==="receipt"?collectionAmount(initialAccount,"advance"):"",description:initialAccount&&initialAction==="receipt"?"Cobro · "+initialAccount.title:"",date:limaDate()}));
+ const [receiptValues,setReceiptValues]=useState(()=>({amount:initialAccount&&initialAction==="receipt"?collectionAmount(initialAccount,initialCollection):"",description:initialAccount&&initialAction==="receipt"?"Cobro · "+initialAccount.title:"",date:limaDate()}));
  const [busy,setBusy]=useState(false);
  const [exporting,setExporting]=useState(false);
  const retry=useRef<PendingFinanceWrite|null>(null);
  const formDirty=useRef(false);
  const inFlight=useRef(false);
+ const checkingRequest=useRef(false);
  const query=new URLSearchParams({currency,month,...Object.fromEntries(Object.entries(offsets).map(([k,v])=>[k,String(v)]))}).toString();
  const [loadedKey,setLoadedKey]=useState("");
  const current=loadedKey===query?snapshot:null;
@@ -92,12 +93,15 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
  useEffect(()=>{
    if(!canWrite)return;
    let active=true;
-   queueMicrotask(()=>{
-     if(!active)return;
-     try{const value=JSON.parse(sessionStorage.getItem(requestKey)||"null");if(value&&typeof value.requestId==="string"&&typeof value.combined==="boolean")setMarker(value);}catch{/* Ignora un estado local invalido. */}
-   });
-   return ()=>{active=false;};
- },[canWrite]);
+   void restoreFinanceRequest(actor).then(value=>{if(active)setMarker(value);}).catch(()=>{});
+   const sync=(event:StorageEvent)=>{
+     if(event.key!==financeRequestKey(actor)&&event.key!==null)return;
+     try{setMarker(readFinanceRequest(actor));setCheckedMarker(false);}catch{/* El próximo guardado verifica si el almacenamiento está disponible. */}
+     if(!inFlight.current)setRevision(value=>value+1);
+   };
+   window.addEventListener("storage",sync);
+   return ()=>{active=false;window.removeEventListener("storage",sync);};
+ },[actor,canWrite]);
  useEffect(()=>{if(formVersion>0)formHeading.current?.focus();},[formVersion]);
  const leaveState = useCallback(() => ({
    writing: inFlight.current,
@@ -133,27 +137,48 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
      setReceiptValues(v=>({...v,amount:!v.amount||(remoteAccount&&v.amount===collectionAmount(remoteAccount,action))?collectionAmount(account,action):v.amount,description:!v.description||(remoteAccount&&v.description===("Cobro · "+remoteAccount.title).slice(0,240))?("Cobro · "+account.title).slice(0,240):v.description}));
    }
  }
- async function verifyRequest(){
-   if(!marker||busy)return;
+ async function verifyRequest(cancel=false){
+   if(!marker||inFlight.current||checkingRequest.current)return;
+   if(cancel&&!window.confirm("¿Cerrar este intento? Si sigue en curso, el registro se comprobará antes de permitir otro guardado."))return;
+   checkingRequest.current=true;setChecking(true);
    try{
-     const result=await financeWorkspace<{recorded:boolean}>({action:"request",...marker});
-     if(result.recorded){const warning="El registro ya estaba guardado. Consulta los movimientos antes de continuar.";rememberRequest(null);setMarker(null);setCheckedMarker(false);retry.current=null;formDirty.current=false;setDraft(null);setRevision(x=>x+1);setNotice(warning);}
-     else{setCheckedMarker(true);setNotice("Aún no aparece un resultado confirmado. Revisa los registros antes de iniciar una operación nueva.");}
+     const result=await financeWorkspace<{state:FinanceRequestState}>({action:cancel?"cancel_request":"request",...marker});
+     if(result.state==="recorded"||result.state==="cancelled"){
+       const next=await clearFinanceRequest(actor,marker);
+       setMarker(next);setCheckedMarker(false);
+       if(retry.current?.id===marker.requestId){retry.current=null;formDirty.current=false;setDraft(null);setFormError("");}
+       setRevision(value=>value+1);
+       setNotice(result.state==="recorded"?"El registro ya estaba guardado. Consulta los movimientos antes de continuar.":"El intento quedó cerrado. Puedes iniciar un registro nuevo.");
+     }else{
+       setCheckedMarker(true);
+       setNotice(cancel?"El intento aún puede estar procesándose. Vuelve a verificar en unos segundos.":"Todavía no hay un resultado confirmado. El intento sigue protegido.");
+     }
    }catch{setNotice("No se pudo verificar la solicitud. Reintenta la consulta.");}
+   finally{checkingRequest.current=false;setChecking(false);}
  }
  function switchFilters(nextCurrency:Currency,nextMonth:string){if(exporting||!mayDiscard())return;formDirty.current=false;retry.current=null;setCurrency(nextCurrency);setMonth(nextMonth);setOffsets({accountOffset:0,movementOffset:0,voucherOffset:0});setDraft(null);setNotice("");}
  function page(field:keyof typeof offsets,value:number){if(!mayDiscard())return;formDirty.current=false;retry.current=null;setOffsets(old=>({...old,[field]:value}));setDraft(null);}
  async function submit(e:React.FormEvent<HTMLFormElement>){
-   e.preventDefault();if(!draft||busy||inFlight.current||!canWrite)return;
-   if(marker&&!retry.current){setFormError("Verifica la solicitud anterior antes de iniciar otro registro.");return;}
+   e.preventDefault();if(!draft||busy||inFlight.current||checkingRequest.current||!canWrite)return;
    const d=new FormData(e.currentTarget),s=(k:string)=>getText(d,k),optional=(k:string)=>s(k)||null;
    let payload:Record<string,unknown>;
    try{
      if(draft.kind==="voidMovement"||draft.kind==="voidVoucher")payload={action:draft.kind==="voidMovement"?"void_movement":"external_void_voucher",id:draft.movement?.id||draft.voucher?.id,reason:s("reason")};
-     else if(draft.kind==="adjust")payload={action:"adjust_account",accountId:draft.account?.id,amountMinor:parseMoney(s("amount")),reason:s("reason")};
-     else if(draft.kind==="account")payload={action:"account",currency,title:s("title"),customer:s("customer"),date:s("date"),eventDate:optional("eventDate"),amountMinor:parseMoney(s("amount")),reference:optional("reference")};
+     else if(draft.kind==="adjust")payload={action:"adjust_account",accountId:draft.account?.id,amountMinor:parseMoney(s("amount")),reason:s("reason"),invalidatePlan:d.get("invalidatePlan")==="yes"?true:undefined};
+     else if(draft.kind==="account")payload={action:"account",currency,clientId:s("clientId"),title:s("title"),customer:s("customer"),date:s("date"),eventDate:optional("eventDate"),amountMinor:parseMoney(s("amount")),reference:optional("reference")};
+     else if(draft.kind==="allocate"){
+       if(!d.has("reconciliationRevision"))throw new Error("Consulta el estado del comprobante antes de guardar.");
+       const amounts=d.getAll("allocationAmount");
+       payload={action:"save_allocations",voucherId:draft.voucher?.id,revision:Number(s("reconciliationRevision")),reason:s("reason"),
+         allocations:d.getAll("allocationReceipt").map((receiptId,index)=>({receiptId,amountMinor:parseMoney(String(amounts[index]??""))}))};
+     }else if(draft.kind==="purchase"){
+       if(s("purchaseReady")!=="yes")throw new Error("Espera a que cargue el comprobante de gasto.");
+       payload={action:"save_purchase",expenseId:draft.movement?.id,supplier:optional("supplier"),documentType:s("purchaseType"),
+         series:optional("purchaseSeries"),number:optional("purchaseNumber"),date:optional("purchaseDate"),taxId:optional("purchaseTaxId"),
+         amountMinor:s("purchaseAmount")?parseMoney(s("purchaseAmount")):null,reviewStatus:s("reviewStatus"),privateReference:optional("purchaseReference")};
+     }
      else if(draft.kind==="plan"&&draft.account)payload={action:"payment_plan",accountId:draft.account.id,preference:s("preference"),installments:readInstallments(d,draft.account.total_minor)};
-     else if(draft.kind==="voucher"||draft.kind==="correct")payload={action:draft.kind==="correct"?"correct_voucher":"voucher",...(draft.kind==="correct"?{id:draft.voucher?.id,reason:s("reason")}:{}),accountId:optional("accountId"),receiptId:accountChoice?optional("receiptId"):null,currency,...readInlineVoucher(d,issuerConfigured&&!draft.voucher),sourceKind:s("sourceKind"),importIssuerRuc:optional("importIssuerRuc")??undefined,items:readVoucherItems(d)};
+     else if(draft.kind==="voucher"||draft.kind==="correct")payload={action:draft.kind==="correct"?"correct_voucher":"voucher",...(draft.kind==="correct"?{id:draft.voucher?.id,reason:s("reason")}:{}),accountId:optional("accountId"),receiptId:accountChoice?optional("receiptId"):null,currency,...readInlineVoucher(d,issuerConfigured&&!draft.voucher,draft.voucher),sourceKind:s("sourceKind"),importIssuerRuc:optional("importIssuerRuc")??undefined,items:readVoucherItems(d)};
      else payload={action:"movement",kind:draft.kind,currency,accountId:draft.kind==="expense"&&expenseClass!=="direct"?null:optional("accountId"),amountMinor:parseMoney(s("amount")),date:s("date"),method:s("method"),expenseClass:draft.kind==="expense"?expenseClass:null,expenseCategory:draft.kind==="expense"?s("expenseCategory"):undefined,description:s("description")||(draft.kind==="expense"?expenseConcept(s("expenseCategory")):draft.kind==="receipt"?"Cobro · "+(remoteAccount?.title??draft.account?.title??"Contrato"):""),reference:optional("reference")};
    }catch(e){setFormError(e instanceof Error?e.message:"Importe inválido.");return;}
    const nextVoucher=draft.kind==="receipt"&&d.get("nextVoucher")==="yes";
@@ -174,8 +199,19 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
      if(nextVoucher){(payload.receipt as Record<string,unknown>).reference=reference;}else payload.reference=reference;
    }
    const attempt={requestId,combined:nextVoucher};
-   rememberRequest(attempt);setMarker(attempt);setCheckedMarker(false);
    inFlight.current=true;setBusy(true);setFormError("");
+   try{
+     const existing=await reserveFinanceRequest(actor,attempt);
+     if(existing){
+       retry.current=null;setMarker(existing);setFormError("Verifica el guardado anterior antes de iniciar otro registro.");
+       inFlight.current=false;setBusy(false);return;
+     }
+   }catch(error){
+     retry.current=null;inFlight.current=false;setBusy(false);
+     setFormError(error instanceof Error&&error.message.includes("coordinar")?error.message:"Habilita el almacenamiento del navegador para guardar con protección contra duplicados.");
+     return;
+   }
+   setMarker(attempt);setCheckedMarker(false);
    try{
      const response=await fetch("/api/panel/finance",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...payload,requestId})});
      const result=await response.json();
@@ -183,16 +219,17 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
        if (response.status >= 500 || response.status === 408) {
          retry.current = markFinanceWriteUncertain(retry.current);
        }
-       if (!retry.current?.uncertain){retry.current=null;rememberRequest(null);setMarker(null);}
+       if (!retry.current?.uncertain){retry.current=null;setMarker(await clearFinanceRequest(actor,attempt));}
        setFormError(retry.current?.uncertain
          ? "No se pudo confirmar el guardado. Reintenta con los mismos datos o revisa tus registros."
          : result.error || "No se pudo guardar.");
        return;
      }
      if(!result.ok||typeof result.id!=="string")throw new Error("No se confirmó el guardado.");
-     rememberRequest(null);setMarker(null);
+     setMarker(await clearFinanceRequest(actor,attempt));
      formDirty.current=false;
-     setNotice(draft.kind==="voucher"||draft.kind==="correct"?"Boleta registrada internamente. No se ha enviado nada a SUNAT.":"Registro guardado correctamente.");
+     setNotice(draft.kind==="voucher"||draft.kind==="correct"?"Boleta registrada internamente. No se ha enviado nada a SUNAT."
+       :draft.kind==="allocate"?"Conciliación guardada. Los movimientos de caja se conservan.":"Registro guardado correctamente.");
      if(nextVoucher){setNotice("Cobro y boleta SUNAT guardados y vinculados. El importe se suma una vez a caja."+ (generatedReference?" Referencia de efectivo: "+generatedReference:""));setTab("vouchers");}
      else if(draft.kind==="receipt"){
        const movement:FinanceMovement={id:result.id,account_id:String(paymentPayload.accountId),kind:"receipt",currency,amount_minor:Number(paymentPayload.amountMinor),occurred_on:String(paymentPayload.date),method:String(paymentPayload.method),description:String(paymentPayload.description),reference:generatedReference??(paymentPayload.reference as string|null),expense_class:null,status:"posted",void_reason:null};
@@ -214,14 +251,14 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
    }catch(e){retry.current=markFinanceWriteUncertain(retry.current);setFormError((e instanceof Error?e.message+" ":"")+"No se pudo confirmar. Reintenta con los mismos datos; si cierras, revisa los registros antes de repetir.");}
    finally{inFlight.current=false;setBusy(false);}
  }
- async function downloadMonthly(kind:"vouchers"|"movements"){
+ async function downloadMonthly(kind:"vouchers"|"movements"|"purchases"|"workbook"){
   if(exporting||busy)return;
   setExporting(true);
   try{
    const params=new URLSearchParams({currency,month,kind});
    const response=await fetch("/api/panel/finance/export?"+params,{cache:"no-store"});
    if(!response.ok){const data=await response.json().catch(()=>null);throw new Error(data?.error||"No se pudo exportar.");}
-   const blob=await response.blob(),url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=`crisdal-${kind==="vouchers"?"boletas":"movimientos"}-${month}-${currency}.csv`;document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);setNotice("Informe solicitado. Contiene información contable privada; compártelo solo por un canal autorizado.");
+   const blob=await response.blob(),url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=kind==="workbook"?`crisdal-finanzas-${month}-${currency}.xlsx`:`crisdal-${kind==="vouchers"?"boletas":kind==="purchases"?"compras":"movimientos"}-${month}-${currency}.csv`;document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);setNotice("Informe solicitado. Contiene información contable privada; compártelo solo por un canal autorizado.");
   }catch(e){setNotice(e instanceof Error?e.message:"No se pudo exportar el mes.");}finally{setExporting(false);}
  }
  function download(){
@@ -247,20 +284,20 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
  return <div className={styles.page}>
  <header className={styles.header}><div><span className={styles.eyebrow}>CRISDAL OS · CONTROL FINANCIERO</span><h1>Tu dinero, claro.</h1><p>Lo que entró, lo que salió y lo que todavía te deben. Las boletas se registran aquí, pero se emiten únicamente en SUNAT.</p></div><div className={styles.filters}><label>Mes<input type="month" min="2000-01" max="2099-12" value={month} disabled={busy} onChange={e=>{if(e.target.value)switchFilters(currency,e.target.value);}}/></label><label>Moneda<select value={currency} disabled={busy} onChange={e=>switchFilters(e.target.value as Currency,month)}><option value="PEN">Soles (PEN)</option><option value="USD">Dólares (USD)</option></select></label></div></header>
  {notice&&<div className={styles.success} role="status">{notice} {followup&&<button type="button" onClick={()=>open(followup)}>Registrar comprobante SUNAT</button>}</div>}
- {marker&&!busy&&<div className={styles.error}><p>Hay una solicitud sin verificar.</p><button type="button" onClick={()=>void verifyRequest()}>Verificar guardado</button>{checkedMarker&&<button type="button" onClick={()=>{if(window.confirm("Confirma que revisaste los registros y vas a iniciar una solicitud independiente.")){rememberRequest(null);setMarker(null);setCheckedMarker(false);retry.current=null;}}}>Ya revisé los registros</button>}</div>}
+ {marker&&!busy&&<div className={styles.error}><p>Hay una solicitud sin verificar.</p><div className={styles.rowActions}><button type="button" disabled={checking} onClick={()=>void verifyRequest()}>{checking?"Consultando…":"Verificar guardado"}</button>{checkedMarker&&<button type="button" disabled={checking} onClick={()=>void verifyRequest(true)}>Cerrar intento pendiente</button>}</div></div>}
  {error?<section className={styles.section}><h2>Finanzas no está disponible</h2><p>{error} No se mostrarán saldos ficticios.</p><button type="button" onClick={()=>setRevision(x=>x+1)}>Reintentar</button></section>:!current?<section className={styles.section} aria-busy="true">Cargando información financiera…</section>:<>
- {canWrite&&<div className={styles.quick}><button className={styles.primary} type="button" disabled={busy} onClick={()=>open({kind:"receipt"})}>Registrar cobro</button><button type="button" disabled={busy} onClick={()=>open({kind:"expense"})}>Registrar gasto</button><button type="button" disabled={busy} onClick={()=>open({kind:"voucher"})}>Registrar comprobante</button></div>}
- {draft&&canWrite&&<section className={`${styles.section} ${styles.entryForm}`} aria-label="Formulario financiero"><div className={styles.sectionHead}><div><span className={styles.eyebrow}>REGISTRO INTERNO</span><h2 ref={formHeading} tabIndex={-1}>{({plan:"Plan de cobro y comprobante",account:"Registrar contrato anterior",adjust:"Corregir importe contratado",receipt:"Registrar cobro",refund:"Registrar devolución",expense:"Registrar gasto",voucher:"Registrar boleta emitida",correct:"Corregir datos de boleta",voidMovement:"Anular registro de movimiento",voidVoucher:"Registrar baja informada en SUNAT"})[draft.kind]}</h2></div><button type="button" disabled={busy} onClick={closeDraft}>Cerrar</button></div>
+ {canWrite&&<div className={styles.quick}><button className={styles.primary} type="button" disabled={busy} onClick={()=>open({kind:"receipt"})}>Registrar cobro</button><button type="button" disabled={busy} onClick={()=>open({kind:"expense"})}>Registrar gasto</button><button type="button" disabled={busy} onClick={()=>open({kind:"voucher"})}>Importar comprobante</button></div>}
+ {draft&&canWrite&&<section className={`${styles.section} ${styles.entryForm}`} aria-label="Formulario financiero"><div className={styles.sectionHead}><div><span className={styles.eyebrow}>REGISTRO INTERNO</span><h2 ref={formHeading} tabIndex={-1}>{({plan:"Plan de cobro y comprobante",account:"Registrar contrato anterior",adjust:"Corregir importe contratado",receipt:"Registrar cobro",refund:"Registrar devolución",expense:"Registrar gasto",voucher:"Registrar boleta emitida",correct:"Corregir datos de boleta",allocate:"Conciliar comprobante",purchase:"Comprobante de gasto",voidMovement:"Anular registro de movimiento",voidVoucher:"Registrar baja informada en SUNAT"})[draft.kind]}</h2></div><button type="button" disabled={busy} onClick={closeDraft}>Cerrar</button></div>
  <form key={formVersion} className={styles.formGrid} aria-busy={busy} onChangeCapture={()=>{formDirty.current=true;}} onSubmit={submit}><fieldset className={styles.formFields} disabled={busy}>
  {draft.kind==="receipt"&&<p className={styles.full}>Registra el pago recibido. Puedes asociar una boleta emitida ahora o después.</p>}
- {isVoid?<><p className={styles.full}>{draft.kind==="voidVoucher"?"Confirma primero la baja real en SUNAT. Esta acción solo cambia nuestro registro interno y no devuelve dinero.":"Esta acción conserva el historial y excluye el movimiento de los cálculos. No ejecuta un reembolso."}</p><label className={styles.full}>Motivo y referencia de respaldo<textarea name="reason" required minLength={3} maxLength={240}/></label></>:draft.kind==="adjust"?<><p className={styles.full}>{draft.account?.title} · Cobrado neto: {money((draft.account?.received_minor||0)-(draft.account?.refunded_minor||0))}</p><label>Importe contratado correcto<input required name="amount" inputMode="decimal" defaultValue={decimal(draft.account?.total_minor||0)}/></label><label>Motivo<textarea name="reason" required minLength={3} maxLength={240}/></label></>:draft.kind==="plan"&&draft.account?<PaymentPlanFields account={draft.account}/>:<>
- {draft.kind==="account"?<><label>Cliente<input name="customer" required maxLength={160}/></label><label>Servicio o evento<input name="title" required maxLength={160} placeholder="Ej. Boda, cobertura fotográfica"/></label><label>Fecha del evento (opcional)<input type="date" name="eventDate"/></label></>:<>
+ {draft.kind==="allocate"&&selectedVoucher?<AllocationFields voucherId={selectedVoucher.id} revision={revision}/>:draft.kind==="purchase"&&draft.movement?<PurchaseFields expense={draft.movement.id} revision={revision} currency={currency}/>:isVoid?<><p className={styles.full}>{draft.kind==="voidVoucher"?"Confirma primero la baja real en SUNAT. Esta acción solo cambia nuestro registro interno y no devuelve dinero.":"Esta acción conserva el historial y excluye el movimiento de los cálculos. No ejecuta un reembolso."}</p><label className={styles.full}>Motivo y referencia de respaldo<textarea name="reason" required minLength={3} maxLength={240}/></label></>:draft.kind==="adjust"?<><p className={styles.full}>{draft.account?.title} · Cobrado neto: {money((draft.account?.received_minor||0)-(draft.account?.refunded_minor||0))}</p><label>Importe contratado correcto<input required name="amount" inputMode="decimal" defaultValue={decimal(draft.account?.total_minor||0)}/></label><label>Motivo<textarea name="reason" required minLength={3} maxLength={240}/></label>{Boolean(draft.account?.installments?.length)||formError.includes("cuotas acordadas")?<label className={styles.checkRow}><input type="checkbox" name="invalidatePlan" value="yes"/><span>Si cambia el importe, retirar las cuotas del calendario y conservarlas en el historial.</span></label>:null}</>:draft.kind==="plan"&&draft.account?<PaymentPlanFields account={draft.account}/>:<>
+ {draft.kind==="account"?<HistoricalClientFields currency={currency}/>:<>
  {draft.kind==="expense"&&<><label>Destino del gasto<select value={expenseClass} onChange={e=>setExpenseClass(e.target.value as keyof typeof expenseOptions)}>{Object.entries(expenseLabels).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label><label>Categoría sugerida<select name="expenseCategory" key={expenseClass} defaultValue="other">{expenseOptions[expenseClass].map(value=><option key={value} value={value}>{EXPENSE_CATEGORIES[value]}</option>)}</select><small>Se usa como concepto si no escribes otro.</small></label></>}
  {(draft.kind!=="expense"||expenseClass==="direct")&&<AccountPicker currency={currency} context={context} value={accountChoice} fallback={chosenAccount} revision={revision} required={!isVoucher} onSelect={selectAccount}/>}
  </>}
  {isVoucher?<>
    <InlineVoucher busy={busy} issuerConfigured={issuerConfigured} voucher={selectedVoucher} customer={chosenAccount?.customer??""} amount={linkedReceipt?decimal(linkedReceipt.amount_minor):""} description={linkedReceipt?.description??""} date={limaDate()} currency={currency} paymentMinor={linkedReceipt?.amount_minor}/>
-   {accountChoice&&<ReceiptPicker key={accountChoice} account={accountChoice} linked={linkedReceipt?.account_id===accountChoice?linkedReceipt:undefined} voucherReceipt={selectedVoucher?.account_id===accountChoice?selectedVoucher?.receipt_id:null} currency={currency} revision={revision}/>}
+   {accountChoice&&!selectedVoucher?.reconciliation_revision&&<ReceiptPicker key={accountChoice} account={accountChoice} linked={linkedReceipt?.account_id===accountChoice?linkedReceipt:undefined} voucherReceipt={selectedVoucher?.account_id===accountChoice?selectedVoucher?.receipt_id:null} currency={currency} revision={revision}/>}
    {draft.kind==="correct"&&<label>Motivo de corrección interna<textarea name="reason" required minLength={3} maxLength={240}/></label>}
  </>:<>
    <label>Importe ({currency})<input required name="amount" inputMode="decimal" placeholder="Ej. 500.00" value={draft.kind==="receipt"?receiptValues.amount:undefined} onChange={e=>{if(draft.kind==="receipt")setReceiptValues(v=>({...v,amount:e.target.value}));}}/></label>
@@ -283,7 +320,7 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
  <div className={styles.formActions}><button type="submit" className={styles.primary} disabled={busy}>{busy?"Guardando…":draft.kind==="receipt"&&continueToVoucher?"Guardar cobro y boleta":draft.kind==="receipt"?"Guardar cobro":draft.kind==="expense"?"Guardar gasto":isVoucher?"Guardar comprobante":"Guardar registro"}</button><button type="button" disabled={busy} onClick={closeDraft}>Cancelar</button></div>
  </fieldset></form></section>}
  <nav className={styles.tabs} aria-label="Secciones de finanzas">{([["summary","Resumen"],["accounts","Por cobrar"],["movements","Movimientos"],["vouchers","Comprobantes"]] as const).map(([v,l])=><button key={v} type="button" aria-pressed={tab===v} disabled={busy} onClick={()=>setTab(v)}>{l}</button>)}</nav>
- <details className={styles.section}><summary>Reportes y exportación</summary><div className={styles.accountingExport}><div><span className={styles.eyebrow}>PARA CONTABILIDAD</span><h2>Registros del mes</h2><p>Todos los registros del periodo y moneda elegidos, incluso los que están en otras páginas. Incluye bajas y anulaciones identificadas. No es un libro tributario oficial.</p></div><div className={styles.rowActions}><button type="button" disabled={exporting||busy} onClick={()=>void downloadMonthly("vouchers")}>{exporting?"Preparando…":"Boletas del mes · CSV"}</button><button type="button" disabled={exporting||busy} onClick={()=>void downloadMonthly("movements")}>Cobros y gastos del mes · CSV</button></div><small>Las boletas incluyen nombre y documento del cliente. Conserva los originales por tu canal autorizado.</small></div>
+ <details className={styles.section}><summary>Reportes y exportación</summary><div className={styles.accountingExport}><div><span className={styles.eyebrow}>PARA CONTABILIDAD</span><h2>Registros del mes</h2><p>Todos los registros del periodo y moneda elegidos, incluso los que están en otras páginas. Incluye bajas y anulaciones identificadas. No es un libro tributario oficial.</p></div><div className={styles.rowActions}><button type="button" disabled={exporting||busy} onClick={()=>void downloadMonthly("vouchers")}>{exporting?"Preparando…":"Boletas del mes · CSV"}</button><button type="button" disabled={exporting||busy} onClick={()=>void downloadMonthly("movements")}>Cobros y gastos del mes · CSV</button><button type="button" disabled={exporting||busy} onClick={()=>void downloadMonthly("purchases")}>Comprobantes de gasto · CSV</button><button type="button" disabled={exporting||busy} onClick={()=>void downloadMonthly("workbook")}>Informe completo · XLSX</button></div><small>Las boletas incluyen nombre y documento del cliente. Conserva los originales por tu canal autorizado.</small></div>
  <div className={styles.exportBar}><div><strong>{tab==="summary"?"Informe del mes seleccionado":"Exportación de la página actual"}</strong><p>{tab==="summary"?"Incluye totales reales y saldo global por cobrar en la moneda elegida.":"Incluye únicamente los registros de esta página. No incluye DNI, RUC ni nombres de clientes como campos separados."}</p></div><button type="button" disabled={busy} onClick={download}>{tab==="summary"?"Descargar resumen CSV":"Descargar esta página CSV"}</button></div></details>
  {tab==="summary"&&totals&&<>
  <div className={styles.metrics}>{[
@@ -293,14 +330,14 @@ export function FinanceClient({canWrite,initialAction,issuerConfigured=false,ini
  ["Aún por cobrar",money(current.open_balance_minor),"Saldo de todos los contratos"],
  ["Boletas registradas",money(totals.documented_minor),`${totals.voucher_count} comprobantes vigentes · no se suman a caja`],
  ].map(([title,value,hint])=><article key={title} className={styles.metric}><span>{title}</span><strong>{value}</strong><small>{hint}</small></article>)}</div>
- <FinanceOverview currency={currency} revision={revision} recent={current.movements} onAccount={id=>{if(mayDiscard())router.push(financeContextHref({account:id}));}}/>
+ <FinanceOverview currency={currency} revision={revision} recent={current.movements} onAccount={id=>{if(mayDiscard())router.push(financeContextHref({account:id}));}} onVoucher={period=>{if(mayDiscard()){setMonth(period);setOffsets({accountOffset:0,movementOffset:0,voucherOffset:0});setTab("vouchers");setDraft(null);formDirty.current=false;retry.current=null;}}}/>
  <section className={styles.section}><h2>Cómo va el negocio</h2><p>Entradas brutas y salidas (gastos más devoluciones) de los últimos seis meses.</p><div className={styles.legend}><span>Entradas</span><span>Salidas</span></div><div className={styles.trend}>{current.trend.map(x=><div key={x.month} className={styles.trendRow}><strong>{x.month}</strong><div><div className={styles.barTrack}><div className={styles.inBar} style={{width:`${x.received_minor/maxBar*100}%`}}/></div><small>{money(x.received_minor)}</small><div className={styles.barTrack}><div className={styles.outBar} style={{width:`${(x.expenses_minor+x.refunded_minor)/maxBar*100}%`}}/></div><small>{money(x.expenses_minor+x.refunded_minor)}</small></div></div>)}</div></section>
  <section className={styles.section}><h2>¿En qué se fue el dinero?</h2><div className={styles.costs}><div>Gastos fijos<strong>{money(totals.fixed_minor)}</strong></div><div>Gastos de eventos<strong>{money(totals.direct_minor)}</strong></div><div>Otros gastos<strong>{money(totals.other_minor)}</strong></div></div></section>
  <details className={styles.section}><summary>Planificación avanzada</summary><BreakEven key={currency+month} currency={currency} fixed={totals.fixed_minor}/></details>
  </>}
  {tab==="accounts"&&<section className={styles.section}><div className={styles.sectionHead}><div><h2>Contratos y saldos</h2><p>Los contratos vienen de cotizaciones aceptadas. El saldo refleja movimientos vigentes.</p></div>{canWrite&&<button type="button" onClick={()=>open({kind:"account"})}>Registrar contrato anterior</button>}</div><AccountDirectory context={context} currency={currency} revision={revision}>{a=>canWrite&&<div className={styles.rowActions}><button type="button" disabled={!a.pending_minor} onClick={()=>open({kind:"receipt",account:a,collection:"advance"})}>Registrar adelanto</button><button type="button" disabled={!a.pending_minor} onClick={()=>open({kind:"receipt",account:a,collection:"payment"})}>Registrar abono</button><button type="button" disabled={!a.pending_minor} onClick={()=>open({kind:"receipt",account:a,collection:"balance"})}>Cobrar saldo</button><button type="button" onClick={()=>open({kind:"expense",account:a})}>Registrar gasto</button><button type="button" onClick={()=>open({kind:"voucher",account:a})}>Registrar comprobante</button><details><summary>Más acciones</summary><div className={styles.rowActions}><button type="button" onClick={()=>open({kind:"plan",account:a})}>Plan y solicitud documental</button><button type="button" onClick={()=>open({kind:"refund",account:a})}>Registrar devolución</button>{!a.quote_id&&<button type="button" onClick={()=>open({kind:"adjust",account:a})}>Corregir monto</button>}</div></details></div>}</AccountDirectory></section>}
- {tab==="movements"&&<section className={styles.section}><h2>Cobros y gastos del mes</h2><p>Solo los movimientos vigentes afectan la caja. Las devoluciones son dinero que salió del cobro original.</p>{!current.movements.length?<div className={styles.empty}>No hay movimientos registrados en este periodo.</div>:<div className={styles.records}>{current.movements.map(m=><article className={styles.record} key={m.id}><div className={styles.recordHead}><div><strong>{movementLabels[m.kind]} · {m.description}</strong><small>{m.occurred_on} · {methodLabels[m.method]} {m.expense_class?`· ${expenseLabels[m.expense_class]}`:""}</small>{m.expense_category&&<small>{EXPENSE_CATEGORIES[m.expense_category]} · Comprobante de gasto por revisar</small>}{m.reference&&<small>Ref. {m.reference}</small>}</div><div><strong className={m.kind==="receipt"?styles.positive:styles.negative}>{m.kind==="receipt"?"+":"−"}{money(m.amount_minor)}</strong><small>{m.status==="voided"?"Registro anulado":"Vigente"}</small></div></div>{m.void_reason&&<p>Motivo: {m.void_reason}</p>}{canWrite&&m.status==="posted"&&<div className={styles.rowActions}><button type="button" onClick={()=>open({kind:"voidMovement",movement:m})}>Anular registro</button>{m.kind==="receipt"&&<button type="button" onClick={()=>open({kind:"voucher",movement:m,account:current.accounts.find(a=>a.id===m.account_id)})}>Registrar boleta de este cobro</button>}</div>}</article>)}</div>}<PageButtons offset={offsets.movementOffset} total={current.movements_count} onChange={v=>page("movementOffset",v)}/></section>}
- {tab==="vouchers"&&<section className={styles.section}><div className={styles.sectionHead}><div><h2>Boletas emitidas en SUNAT</h2><p>Registro interno. Emite, consulta o da de baja los comprobantes directamente en SUNAT. No sustituye el registro tributario oficial.</p></div><a href="https://www.sunat.gob.pe/" target="_blank" rel="noopener noreferrer">Abrir SUNAT</a></div>{!current.vouchers.length?<div className={styles.empty}>Aún no hay boletas registradas en este periodo.</div>:<div className={styles.records}>{current.vouchers.map(v=><article key={v.id} className={styles.record}><div className={styles.recordHead}><div><strong>{v.series}-{v.number}</strong><small>{v.issued_on} · {v.customer||"Sin nombre consignado"}</small><small>{v.description}</small></div><div><strong>{money(v.total_minor)}</strong><small>{v.status==="external_void"?"Baja informada":v.status==="corrected"?"Registro corregido":"Registrada"}</small></div></div><div className={styles.recordValues}><div>RUC emisor<strong>{v.issuer_ruc}</strong></div><div>IGV registrado<strong>{v.igv_minor===null?"No consignado":money(v.igv_minor)}</strong></div><div>Documento registrado<strong>{sourceLabels[v.source_kind]??"Referencia manual"}</strong></div><div>Descuento<strong>{v.discount_minor==null?"No consignado":money(v.discount_minor)}</strong></div><div>Vínculo<strong>{v.receipt_id?"Cobro relacionado":v.account_id?"Contrato relacionado":"Sin vincular"}</strong></div></div>{v.items?.length>0&&<details><summary>Ver detalle de servicios ({v.items.length})</summary>{v.items.map((item,i)=><p key={i}>{item.quantity} × {item.description} · Valor unitario: {money(item.unitMinor)} · Importe: {money(item.lineMinor)}</p>)}</details>}{v.correction_reason&&<p>Referencia: {v.correction_reason}</p>}{v.status!=="external_void"&&<div className={styles.rowActions}><a href={"/api/panel/finance/summary?id="+v.id+"&preview=1"} target="_blank" rel="noopener noreferrer">Ver resumen comercial</a><a href={"/api/panel/finance/summary?id="+v.id}>Descargar resumen PDF</a></div>}{canWrite&&v.status!=="external_void"&&<div className={styles.rowActions}><button type="button" onClick={()=>open({kind:"correct",voucher:v})}>Corregir registro</button><button type="button" onClick={()=>open({kind:"voidVoucher",voucher:v})}>Registrar baja informada</button></div>}</article>)}</div>}<PageButtons offset={offsets.voucherOffset} total={current.vouchers_count} onChange={v=>page("voucherOffset",v)}/></section>}
+ {tab==="movements"&&<section className={styles.section}><h2>Cobros y gastos del mes</h2><p>Solo los movimientos vigentes afectan la caja. Las devoluciones son dinero que salió del cobro original.</p>{!current.movements.length?<div className={styles.empty}>No hay movimientos registrados en este periodo.</div>:<div className={styles.records}>{current.movements.map(m=><article className={styles.record} key={m.id}><div className={styles.recordHead}><div><strong>{movementLabels[m.kind]} · {m.description}</strong><small>{m.occurred_on} · {methodLabels[m.method]} {m.expense_class?`· ${expenseLabels[m.expense_class]}`:""}</small>{m.expense_category&&<small>{EXPENSE_CATEGORIES[m.expense_category]}</small>}{m.kind==="expense"&&<small>{m.purchase_review==="reviewed"?"Comprobante revisado":m.purchase_review==="needs_review"?"Comprobante requiere revisión":"Comprobante pendiente"}</small>}{m.reference&&<small>Ref. {m.reference}</small>}</div><div><strong className={m.kind==="receipt"?styles.positive:styles.negative}>{m.kind==="receipt"?"+":"−"}{money(m.amount_minor)}</strong><small>{m.status==="voided"?"Registro anulado":"Vigente"}</small></div></div>{m.void_reason&&<p>Motivo: {m.void_reason}</p>}{canWrite&&m.status==="posted"&&<div className={styles.rowActions}><button type="button" onClick={()=>open({kind:"voidMovement",movement:m})}>Anular registro</button>{m.kind==="expense"&&<button type="button" onClick={()=>open({kind:"purchase",movement:m})}>Comprobante de gasto</button>}{m.kind==="receipt"&&<button type="button" onClick={()=>open({kind:"voucher",movement:m,account:current.accounts.find(a=>a.id===m.account_id)})}>Registrar boleta de este cobro</button>}</div>}</article>)}</div>}<PageButtons offset={offsets.movementOffset} total={current.movements_count} onChange={v=>page("movementOffset",v)}/></section>}
+ {tab==="vouchers"&&<section className={styles.section}><div className={styles.sectionHead}><div><h2>Boletas emitidas en SUNAT</h2><p>Registro interno. Emite, consulta o da de baja los comprobantes directamente en SUNAT. No sustituye el registro tributario oficial.</p></div><a href="https://www.sunat.gob.pe/" target="_blank" rel="noopener noreferrer">Abrir SUNAT</a></div>{!current.vouchers.length?<div className={styles.empty}>Aún no hay boletas registradas en este periodo.</div>:<div className={styles.records}>{current.vouchers.map(v=><article key={v.id} className={styles.record}><div className={styles.recordHead}><div><strong>{v.series}-{v.number}</strong><small>{v.issued_on} · {v.customer||"Sin nombre consignado"}</small><small>{v.description}</small></div><div><strong>{money(v.total_minor)}</strong><small>{v.status==="external_void"?"Baja informada":v.status==="corrected"?"Registro corregido":"Registrada"}</small></div></div><div className={styles.recordValues}><div>RUC emisor<strong>{v.issuer_ruc}</strong></div><div>IGV registrado<strong>{v.igv_minor===null?"No consignado":money(v.igv_minor)}</strong></div><div>Documento registrado<strong>{sourceLabels[v.source_kind]??"Referencia manual"}</strong></div><div>Descuento<strong>{v.discount_minor==null?"No consignado":money(v.discount_minor)}</strong></div><div>Vínculo<strong>{v.reconciliation_revision?"Ver conciliación":v.receipt_id?"Cobro relacionado":v.account_id?"Contrato relacionado":"Sin vincular"}</strong></div></div>{v.items?.length>0&&<details><summary>Ver detalle de servicios ({v.items.length})</summary>{v.items.map((item,i)=><p key={i}>{item.quantity} × {item.description} · Valor unitario: {money(item.unitMinor)} · Importe: {money(item.lineMinor)}</p>)}</details>}{v.correction_reason&&<p>Referencia: {v.correction_reason}</p>}{v.status!=="external_void"&&<div className={styles.rowActions}><a href={"/api/panel/finance/summary?id="+v.id+"&preview=1"} target="_blank" rel="noopener noreferrer">Ver resumen comercial</a><a href={"/api/panel/finance/summary?id="+v.id}>Descargar resumen PDF</a></div>}{canWrite&&v.status!=="external_void"&&<div className={styles.rowActions}><button type="button" onClick={()=>open({kind:"allocate",voucher:v})}>Conciliar</button><button type="button" onClick={()=>open({kind:"correct",voucher:v})}>Corregir registro</button><button type="button" onClick={()=>open({kind:"voidVoucher",voucher:v})}>Registrar baja informada</button></div>}</article>)}</div>}<PageButtons offset={offsets.voucherOffset} total={current.vouchers_count} onChange={v=>page("voucherOffset",v)}/></section>}
  </>}
  </div>;
 }

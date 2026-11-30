@@ -20,6 +20,7 @@ export type WorkspaceAccount = FinanceAccount & {
   document_status?: keyof typeof DOCUMENT_LABELS;
   document_preference?: (typeof DOCUMENT_PREFERENCES)[number];
   installments?: Installment[];
+  next_due_on?: string|null;
 };
 export type AccountResults = { accounts: WorkspaceAccount[]; total: number };
 export type ReceiptResults = { receipts: FinanceMovement[]; total: number };
@@ -47,7 +48,7 @@ export function suggestedCollection(account: WorkspaceAccount, action: Collectio
 
 export type FinanceContext = { client?: string; project?: string; account?: string };
 
-export function financeContextHref(context: FinanceContext, action?: "cobro" | "gasto" | "boleta") {
+export function financeContextHref(context: FinanceContext, action?: "cobro" | "adelanto" | "abono" | "saldo" | "gasto" | "boleta") {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(context)) if (value) params.set(key, value);
   if (action) params.set("accion", action);

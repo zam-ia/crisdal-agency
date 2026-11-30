@@ -20,6 +20,20 @@ export type ImportedVoucher = {
 
 const normalized = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 const amountText = "[\\d][\\d.,\\u00a0 ]*";
+const itemHeading = /cantidad.*(?:descripcion|detalle).*valor unitario/;
+const detailEnd = /^(?:importe total|total(?: a pagar| de venta| descuentos?)?|sub\s*total(?: ventas?)?|op(?:eracion(?:es)?)?\.?\s*(?:gravadas?|exoneradas?|inafectas?|gratuitas?)|anticipos?|descuentos?|igv|isc|icbper|otros\s+(?:cargos|tributos|descuentos)|redondeo|monto de redondeo|son|observaciones?|forma de pago|esta es una representacion)(?:\s*:|\s+(?:s\/|us\$|pen|usd|\d)|\s*$)/i;
+
+export function pdfTextRows(parts:readonly {x:number;y:number;value:string}[]) {
+  const sorted = parts.filter(part=>part.value.trim()&&Number.isFinite(part.x)&&Number.isFinite(part.y))
+    .toSorted((a,b)=>b.y-a.y||a.x-b.x);
+  const rows:{y:number; parts:typeof sorted}[] = [];
+  for (const part of sorted) {
+    const previous = rows.at(-1);
+    if (previous && Math.abs(previous.y-part.y)<2) previous.parts.push(part);
+    else rows.push({y:part.y,parts:[part]});
+  }
+  return rows.map(row=>row.parts.sort((a,b)=>a.x-b.x).map(part=>part.value).join(" "));
+}
 
 export function importedMinor(value: string) {
   let numeric = value.trim();
@@ -72,11 +86,12 @@ function moneyAt(lines: string[], label: string, warnings: string[], name: strin
 }
 
 function readItems(lines: string[], warnings: string[]): VoucherItem[] {
-  const start = lines.findIndex((line) => /cantidad.*(?:descripcion|detalle).*valor unitario/.test(normalized(line)));
+  const start = lines.findIndex((line,i) => /^cantidad\b/.test(normalized(line))
+    && itemHeading.test(normalized(lines.slice(i,i+3).join(" "))));
   if (start < 0) return [];
   const rows: VoucherItem[] = [];
   for (const line of lines.slice(start + 1)) {
-    if (/^(total|importe total|sub total|subtotal|op(?:eracion(?:es)?)?\.? gravada|son:)/.test(normalized(line))) break;
+    if (detailEnd.test(normalized(line))) break;
     const match = /^([0-9]+(?:[.,][0-9]+)?)\s+(?:UNIDAD(?:ES)?|UND|NIU|ZZ|SERVICIO)\s+(.+?)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)$/i.exec(line);
     if (match) {
       const exact = /^(?:[1-9]\d{0,4})(?:[.,]0+)?$/.test(match[1]);
@@ -87,7 +102,7 @@ function readItems(lines: string[], warnings: string[]): VoucherItem[] {
       try {
         rows.push({ quantity: Number(match[1].split(/[.,]/)[0]), description: match[2], unitMinor: importedMinor(match[3]), lineMinor: importedMinor(match[5]) });
       } catch { warnings.push("Revisa los valores del detalle de servicios."); return []; }
-    } else if (rows.length && /^[\p{L}]/u.test(line) && !/^(descuento|observa|igv|isc|op[. ])/.test(normalized(line))) {
+    } else if (rows.length && /^[\p{L}]/u.test(line)) {
       rows[rows.length - 1].description += " " + line;
     }
   }
@@ -111,9 +126,10 @@ export function parseSunatPdfText(text: string): ImportedVoucher {
   const warnings: string[] = [];
   const fiscalNumber = [...new Set((text.match(/\b[A-Z][A-Z0-9]{3}\s*-\s*\d{1,8}\b/gi) ?? [])
     .map(n => parseVoucherNumber(n)).filter(n => n && /^[BE]/.test(n.series)).map(n => n!.series + "-" + n!.number))];
-  const buyerLine = canonical.findIndex(line => /^(?:senor(?:\(es\)|es)?|cliente|adquirente|receptor|razon social)\s*:/i.test(line));
-  const issuanceLine = canonical.find(line => /^fecha de emision\s*:/.test(line));
-  const date = issuedDate(issuanceLine?.match(/\b(?:\d{2}[/.-]\d{2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})\b/)?.[0] ?? "");
+  const buyerLabel = /^(?:senor(?:\s*\(es\)|es)?|cliente|adquirente|receptor|razon social)\s*:/i;
+  const buyerLine = canonical.findIndex(line => buyerLabel.test(line));
+  const header = canonical.join("\n");
+  const date = issuedDate(header.match(/\bfecha de emision\s*:\s*(\d{2}[/.-]\d{2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})\b/)?.[1] ?? "");
   const issuerRuc = lines.slice(0, buyerLine >= 0 ? buyerLine : Math.min(8, lines.length))
     .find(line => /\bRUC\s*[:.]?\s*\d{11}\b/i.test(line))?.match(/\bRUC\s*[:.]?\s*(\d{11})\b/i)?.[1] ?? null;
   const documentLines = buyerLine >= 0 ? lines.slice(buyerLine, buyerLine + 5) : lines.filter(line => /\bDNI\b/i.test(line));
@@ -121,7 +137,7 @@ export function parseSunatPdfText(text: string): ImportedVoucher {
   const docType = document?.[1].toUpperCase() === "DNI" ? "DNI" : "RUC";
   const docNumber = document?.[2]?.length === (docType === "DNI" ? 8 : 11) ? document[2] : null;
   const customer = buyerLine >= 0 ? lines[buyerLine].split(/:(.*)/s)[1]?.split(/\s+(?:DNI|RUC)\s*:/i)[0]?.trim() || null : null;
-  const currency = fiscalCurrency(lines.find(line => /^(?:tipo de )?moneda\s*:/i.test(line))?.split(":")[1] ?? "");
+  const currency = fiscalCurrency(header.match(/\b(?:tipo de )?moneda\s*:\s*(nuevos? soles?|soles?|dolares? americanos?|dolares?|pen|usd|s\/\.?|us\$)(?=\s|$)/)?.[1] ?? "");
   const amountMinor = moneyAt(canonical, "(?:importe total|total(?: a pagar| de venta)?)", warnings, "total");
   const igvMinor = moneyAt(canonical, "igv", warnings, "IGV");
   const discountMinor = moneyAt(canonical, "(?:total descuentos?|descuentos?)", warnings, "descuento");

@@ -24,7 +24,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
      if(data?.total===1)account=data.accounts[0];
    }catch{/* El panel muestra un error si no puede cargar la informacion financiera. */}
  }
- const initialAction=accion==="cobro"?"receipt":accion==="gasto"?"expense":accion==="boleta"?"voucher":undefined;
+ const initialAction=accion==="cobro"||accion==="adelanto"||accion==="abono"||accion==="saldo"?"receipt":accion==="gasto"?"expense":accion==="boleta"?"voucher":undefined;
+ const initialCollection=accion==="abono"?"payment":accion==="saldo"?"balance":"advance";
  const canWrite=session.capabilities.includes("finance.write");
- return <PanelShell session={session} currentPath="/panel/finanzas"><FinanceClient key={JSON.stringify([initialAction,context])} initialAction={initialAction} initialCurrency={account?.currency} initialAccount={account} context={context} issuerConfigured={canWrite&&Boolean(getFinanceIssuer().ruc)} canWrite={canWrite}/></PanelShell>;
+ return <PanelShell session={session} currentPath="/panel/finanzas"><FinanceClient key={JSON.stringify([accion,context])} actor={session.userId} initialAction={initialAction} initialCollection={initialCollection} initialCurrency={account?.currency} initialAccount={account} context={context} issuerConfigured={canWrite&&Boolean(getFinanceIssuer().ruc)} canWrite={canWrite}/></PanelShell>;
 }
