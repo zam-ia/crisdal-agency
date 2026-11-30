@@ -135,8 +135,11 @@ async function main(){
   mkdirSync(output,{recursive:true});
   await connect();
   if(stage){
-    sql(`select set_config('crisdal.fixture_actor','${actor}',false);\n`+
-      readFileSync(path.join(import.meta.dirname,"../finance-rc/seed.sql"),"utf8"));
+    const seeded=sql("select exists(select 1 from public.crisdal_finance_accounts);")==="t";
+    if(!seeded){
+      sql(`select set_config('crisdal.fixture_actor','${actor}',false);\n`+
+        readFileSync(path.join(import.meta.dirname,"../finance-rc/seed.sql"),"utf8"));
+    }
     console.log("FINANCE_STAGING_READY "+gatewayUrl+"/finanzas-rc");
     return;
   }
@@ -324,6 +327,7 @@ async function main(){
   await form.locator('input[name="date"]').fill(testDate);
   await form.locator('select[name="expenseCategory"]').selectOption("mobility");
   const mobility="Movilidad de ensayo "+keySuffix;
+  await form.getByText("Concepto y referencia",{exact:true}).click();
   await form.locator('input[name="description"]').fill(mobility);
   await form.getByRole("radio",{name:"Efectivo",exact:true}).check();
   await save(reopened,"Guardar gasto");

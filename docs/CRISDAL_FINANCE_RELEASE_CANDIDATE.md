@@ -1,6 +1,6 @@
 # Crisdal OS · Finanzas 2.1 Release Candidate
 
-Base auditada del [PR #33](https://github.com/zam-ia/crisdal-agency/pull/33): `59bd9c700c07fbd92b39df93cd7101ed4809e3c6`. La [revisión final publicada](https://github.com/zam-ia/crisdal-agency/pull/33/commits) y sus controles están en el PR. Al aprobar, registrar el SHA exacto aprobado en el ticket de despliegue.
+Base auditada del [PR #33](https://github.com/zam-ia/crisdal-agency/pull/33): `59bd9c700c07fbd92b39df93cd7101ed4809e3c6`. Cambios de aplicación y base del candidato en [`fa23ac78e22a52c17c58f10780cd17e1245bcbaf`](https://github.com/zam-ia/crisdal-agency/commit/fa23ac78e22a52c17c58f10780cd17e1245bcbaf). La [revisión final y sus controles](https://github.com/zam-ia/crisdal-agency/pull/33/commits) están en el PR. Al aprobar, registrar el SHA exacto aprobado en el ticket de despliegue.
 
 ## Cambios del candidato
 
@@ -26,14 +26,19 @@ Los datos de ensayo incluyen fotografía S/100, video S/499 y coberturas S/690, 
 
 Los scripts de `tests/fixtures/finance-rc/` reproducen la inicialización, la siembra y la medición. Se aplicaron en orden las 19 migraciones desde una base nueva, incluidas las seis de Finanzas 2 y 2.1 y la incremental `20261130162704`. Pasaron las cinco suites SQL de Finanzas y las carreras de idempotencia, compra duplicada y exportación consistente.
 
-Lint, TypeScript, build y 159 pruebas automatizadas aprobadas. En Chrome de Windows se verificaron la aceptación de cotización, el cobro, la importación de PDF/XML, la conciliación, el vínculo al CRM, la compra compartida, la recuperación entre pestañas y el modo de solo lectura. Se probó la interfaz clara y oscura a 320, 390, 768, 1280 y 1440 px mediante emulación de tamaño. Se verificó el aviso y el bloqueo con Web Locks ausente. La cuenta sintética de producción recibió HTTP 403 para una operación financiera.
+Lint, TypeScript, build y 159 pruebas automatizadas aprobadas. En Chrome 158.0.8127.38 y Edge 158.0.4370.45 de Windows se verificaron la aceptación de cotización, el cobro, la importación de PDF/XML, la conciliación, el vínculo al CRM, la compra compartida, la recuperación entre pestañas y el modo de solo lectura. Se probó la interfaz clara y oscura a 320, 390, 768, 1280 y 1440 px mediante emulación de tamaño. Se verificó el aviso y el bloqueo con Web Locks ausente. Un usuario sintético con rol Producción recibió HTTP 403 para una operación financiera.
+
+[GitHub Actions](https://github.com/zam-ia/crisdal-agency/actions/workflows/finance-rc.yml) ejecuta lint, TypeScript, build, pruebas unitarias, migraciones completas, suites SQL y concurrencia contra PostgreSQL 17 sin secretos del repositorio.
+
+Para reproducir el ensayo, usar un checkout sin archivos de entorno y una instancia PostgreSQL 17 de pruebas en `127.0.0.1:55482`. Inicializar `crisdal_finance_rc_qa` y `crisdal_finance_rc_staging` con `bootstrap.sql` y las migraciones en orden. Ejecutar `node tests/fixtures/finance-21/browser.mjs --rc` para QA con Playwright o `node tests/fixtures/finance-21/browser.mjs --serve-rc` para la sesión interactiva. Ambos necesitan `psql` y PostgREST disponibles en el PATH o indicados mediante `FINANCE_PSQL` y `FINANCE_POSTGREST`. Detener el ensayo antes de volver a ejecutar QA en esos puertos.
 
 ### Evidencia de ensayo
 
 - [Conciliación en escritorio](evidence/finance-rc/escritorio-conciliacion.png)
 - [Conciliación en móvil emulado, tema oscuro](evidence/finance-rc/movil-conciliacion-oscuro.png)
 - [Compra compartida entre dos pagos](evidence/finance-rc/compra-compartida.png)
-- [XLSX sintético de siete hojas para la contadora](evidence/finance-rc/finanzas-21-ensayo.xlsx)
+- Para la revisión contable, [XLSX PEN](evidence/finance-rc/ensayo-PEN.xlsx), [XLSX USD](evidence/finance-rc/ensayo-USD.xlsx) y [compras PEN en CSV](evidence/finance-rc/compras-PEN.csv). Se descargaron desde el ensayo autenticado. Los libros contienen siete hojas.
+- [XLSX del caso adicional de conciliación](evidence/finance-rc/finanzas-21-ensayo.xlsx)
 
 ### Volumen PostgreSQL
 
