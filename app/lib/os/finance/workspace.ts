@@ -45,10 +45,6 @@ export function suggestedCollection(account: WorkspaceAccount, action: Collectio
   return remainder || null;
 }
 
-export function receiptBalance(account: FinanceAccount, paidMinor: number) {
-  return account.pending_minor - paidMinor;
-}
-
 export type FinanceContext = { client?: string; project?: string; account?: string };
 
 export function financeContextHref(context: FinanceContext, action?: "cobro" | "gasto" | "boleta") {

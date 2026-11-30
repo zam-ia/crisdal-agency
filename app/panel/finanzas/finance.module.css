@@ -73,3 +73,5 @@
 .directory input[type=search] { width:100%; max-width:34rem; }
 .entryForm input[type=file] { min-width:0; max-width:100%; }
 .entryForm summary,.section summary { min-height:44px; align-content:center; cursor:pointer; }
+.rowActions>a{display:inline-flex;align-items:center;min-height:2.75rem;padding:.45rem .75rem;color:var(--os-accent-strong);border:1px solid var(--os-control-border);border-radius:.7rem;font-size:.84rem;font-weight:700;text-decoration:underline;text-underline-offset:.18rem}
+.rowActions>a:hover{background:var(--os-surface-muted)}

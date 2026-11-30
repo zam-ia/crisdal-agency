@@ -4,6 +4,7 @@ import { authorizePanelApi } from "../../../lib/commercial/api-auth";
 import { getSupabaseAdmin } from "../../../lib/supabase-admin";
 import { fingerprint } from "../../../lib/os/security";
 import { getFinanceIssuer } from "../../../lib/os/finance/issuer";
+import { expenseOptions, isExpenseCategory } from "../../../lib/os/finance/expense-categories";
 import { DOCUMENT_PREFERENCES, installmentSchema } from "../../../lib/os/finance/workspace";
 import { CURRENCIES, EXPENSE_CLASSES, FINANCE_LIMIT, PAYMENT_METHODS, limaDate, normalizeVoucher, VOUCHER_SOURCES, validateVoucherDetail } from "../../../lib/os/finance/operations";
 
@@ -40,7 +41,7 @@ const inputSchema=z.discriminatedUnion("action",[
   z.object({...base,action:z.literal("payment_plan"),accountId:uuid,preference:z.enum(DOCUMENT_PREFERENCES),installments:z.array(installmentSchema).max(12)}),
   z.object({...base,action:z.literal("account"),title:z.string().trim().min(1).max(160),customer:z.string().trim().min(1).max(160),date,eventDate:day.nullable().optional(),currency:z.enum(CURRENCIES),amountMinor:amount,reference:z.string().trim().max(160).nullable().optional()}),
   z.object({...base,action:z.literal("adjust_account"),accountId:uuid,amountMinor:amount,reason}),
-  z.object({...base,action:z.literal("movement"),kind:z.enum(["receipt","refund","expense"]),accountId:optionalId,currency:z.enum(CURRENCIES),amountMinor:amount,date,method:z.enum(PAYMENT_METHODS),expenseClass:z.enum(EXPENSE_CLASSES).nullable().optional(),description:z.string().trim().min(1).max(240),reference:z.string().trim().max(160).nullable().optional()}),
+  z.object({...base,action:z.literal("movement"),kind:z.enum(["receipt","refund","expense"]),accountId:optionalId,currency:z.enum(CURRENCIES),amountMinor:amount,date,method:z.enum(PAYMENT_METHODS),expenseClass:z.enum(EXPENSE_CLASSES).nullable().optional(),expenseCategory:z.string().refine(isExpenseCategory).optional(),description:z.string().trim().min(1).max(240),reference:z.string().trim().max(160).nullable().optional()}),
   z.object({...base,action:z.literal("void_movement"),id:uuid,reason}),
   z.object({...base,action:z.literal("voucher"),...voucher}),
   z.object({...base,action:z.literal("correct_voucher"),id:uuid,reason,...voucher,issuerRuc}),
@@ -84,6 +85,7 @@ const errorMessages:Record<string,string>={
   FINANCE_FUTURE:"La fecha del movimiento no puede estar en el futuro.",
   FINANCE_VOUCHER_PAYLOAD:"Revisa los datos del cobro y su boleta.",
   FINANCE_PLAN:"Revisa que las cuotas sumen el importe contratado.",
+  FINANCE_EXPENSE_CATEGORY:"La categoría debe corresponder al destino del gasto.",
 };
 function validVoucherDocument({documentType,documentNumber}:Pick<z.infer<z.ZodObject<typeof voucher>>,"documentType"|"documentNumber">) {
   if (Boolean(documentType)!==Boolean(documentNumber)) return false;
@@ -120,7 +122,8 @@ export async function POST(request:Request) {
     const x=parsed.data;
     if(x.kind==="expense"){
       if(!x.expenseClass||(x.expenseClass==="direct")!==Boolean(x.accountId))return responseError("Un gasto directo necesita un evento; un gasto general no debe asignarse a un evento.",422);
-    }else if(!x.accountId||x.expenseClass)return responseError("Selecciona el evento del cobro o devolución.",422);
+      if(x.expenseCategory&&(!isExpenseCategory(x.expenseCategory)||!expenseOptions[x.expenseClass].includes(x.expenseCategory)))return responseError(errorMessages.FINANCE_EXPENSE_CATEGORY,422);
+    }else if(!x.accountId||x.expenseClass||x.expenseCategory)return responseError("Selecciona el evento del cobro o devolución.",422);
   }
   if(parsed.data.action==="voucher"||parsed.data.action==="correct_voucher"){
     const x=parsed.data;
@@ -151,6 +154,8 @@ export async function POST(request:Request) {
       ?await db.rpc("crisdal_finance_save_plan",{p_actor:auth.session.userId,p_request:requestId,p_account:parsed.data.accountId,p_preference:parsed.data.preference,p_installments:parsed.data.installments,p_ip_hash:ip})
       :action==="receipt_with_voucher"
       ?await db.rpc("crisdal_finance_receipt_with_voucher",{p_actor:auth.session.userId,p_request:requestId,p_receipt:normalized.receipt,p_voucher:normalized.voucher,p_ip_hash:ip})
+      :parsed.data.action==="movement"&&parsed.data.kind==="expense"&&parsed.data.expenseCategory
+      ?await db.rpc("crisdal_finance_write_expense",{p_actor:auth.session.userId,p_request:requestId,p_payload:normalized,p_ip_hash:ip})
       :await db.rpc("crisdal_finance_write",{p_actor:auth.session.userId,p_request:requestId,p_action:action,p_payload:normalized,p_ip_hash:ip});
     if(error){
       if(error.code==="23505")return responseError("Ya existe ese comprobante o registro único.",409);

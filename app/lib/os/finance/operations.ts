@@ -1,4 +1,5 @@
 /** Pure operational finance helpers. Amounts are integer minor units. */
+import type { ExpenseCategory } from "./expense-categories";
 import { assertMinorUnits } from "./ledger";
 
 export const FINANCE_LIMIT = 1_000_000_000_000;
@@ -64,6 +65,7 @@ export type FinanceAccount = {
   received_minor:number; refunded_minor:number; pending_minor:number; direct_cost_minor:number;
 };
 export type FinanceMovement = {
+  expense_category?: ExpenseCategory | null;
   id:string; account_id:string|null; kind:"receipt"|"refund"|"expense";
   currency:"PEN"|"USD"; amount_minor:number; occurred_on:string; method:string;
   expense_class:string|null; description:string; reference:string|null; status:"posted"|"voided"; void_reason:string|null;

@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import type { ImportedVoucher } from "../../lib/os/finance/document-import";
-import { limaDate, type FinanceVoucher } from "../../lib/os/finance/operations";
+import { limaDate, parseMoney, type FinanceVoucher } from "../../lib/os/finance/operations";
 import { inferDocumentType } from "../../lib/os/finance/inline-voucher";
 import { DocumentPreview } from "./document-preview";
 import { VoucherLineItems } from "./voucher-details";
@@ -23,6 +23,12 @@ type Props = {
 
 function minorInput(value: number | null | undefined) {
   return value === null || value === undefined ? "" : (value / 100).toFixed(2);
+}
+
+function knownPaymentAmount(props: Props) {
+  if (props.paymentMinor!==undefined) return props.paymentMinor;
+  if (!props.inline) return undefined;
+  try { return parseMoney(props.amount); } catch { return undefined; }
 }
 
 function VoucherFields({ invoice, voucher, issuerConfigured, customer, amount, description, date, currency, busy }: Props & { invoice?: ImportedVoucher }) {
@@ -71,7 +77,7 @@ export function InlineVoucher(props: Props) {
       <div><h3 id={title}>Boleta emitida en SUNAT</h3><p>Registra los datos del comprobante original.</p></div>
       {props.issuerConfigured && !props.voucher && <small>Emisor Crisdal · RUC configurado</small>}
     </div>
-    {!props.voucher && <DocumentPreview currency={props.currency} paymentMinor={props.paymentMinor}
+    {!props.voucher && <DocumentPreview currency={props.currency} paymentMinor={knownPaymentAmount(props)} expectedCustomer={props.customer}
       onApply={invoice => { setApplied(invoice); setVersion(n => n + 1); }}/>}
     {applied && <p className={styles.full} role="status">Datos de {applied.source.toUpperCase()} aplicados. Confirma los campos de la boleta antes de guardar.</p>}
     <VoucherFields key={version} {...props} invoice={applied}/>

@@ -10,10 +10,11 @@ type Review = { existing: { issued_on: string; currency: string; receipt_id: str
 type Props = {
   currency: "PEN" | "USD";
   paymentMinor?: number;
+  expectedCustomer?: string;
   onApply: (value: ImportedVoucher) => void;
 };
 
-export function DocumentPreview({ currency, paymentMinor, onApply }: Props) {
+export function DocumentPreview({ currency, paymentMinor, expectedCustomer, onApply }: Props) {
   const request = useRef(0);
   const [document, setDocument] = useState<ImportedVoucher | null>(null);
   const [readState, setReadState] = useState<"idle" | "reading" | "ready" | "blocked">("idle");
@@ -29,8 +30,9 @@ export function DocumentPreview({ currency, paymentMinor, onApply }: Props) {
     setExisting(null);
     setDocument(null);
     try {
-      const { readSunatPdf } = await import("../../lib/os/finance/pdf-browser");
-      const parsed = await readSunatPdf(file);
+      const parsed = file.type === "application/pdf"
+        ? await (await import("../../lib/os/finance/pdf-browser")).readSunatPdf(file)
+        : await (await import("../../lib/os/finance/xml-import")).readSunatXml(file);
       if (version !== request.current) return;
       setDocument(parsed);
       if (parsed.issuerRuc) {
@@ -55,12 +57,15 @@ export function DocumentPreview({ currency, paymentMinor, onApply }: Props) {
   }
 
   const wrongCurrency = Boolean(document?.currency && document.currency !== currency);
+  const comparable = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu,"").trim().replace(/\s+/g," ").toLowerCase();
+  const differentRecipient = Boolean(document?.customer && expectedCustomer
+    && comparable(document.customer)!==comparable(expectedCustomer));
   const displayedAmount = (amount: number | null) => amount === null ? "Sin dato" : formatMoney(amount, document?.currency ?? currency);
   return <details className={styles.documentImport}>
-    <summary>Importar PDF SUNAT</summary>
+    <summary>Importar PDF o XML SUNAT</summary>
     <div className={styles.importContent}>
       <p>El archivo se lee en este navegador. Comprueba los datos con el original antes de guardarlos.</p>
-      <label>Seleccionar PDF<input type="file" accept="application/pdf,.pdf" onChange={e => {
+      <label>Seleccionar PDF o XML<input type="file" accept="application/pdf,.pdf,application/xml,text/xml,.xml" onChange={e => {
         const file = e.target.files?.[0];
         e.target.value = "";
         if (file) void choose(file);
@@ -70,7 +75,7 @@ export function DocumentPreview({ currency, paymentMinor, onApply }: Props) {
       {existing && <p role="alert">El comprobante ya existe con fecha {existing.issued_on} ({existing.currency}).
         {existing.receipt_id ? " Ya está vinculado a un cobro." : " Abre Comprobantes y usa Corregir datos para vincular un cobro."}</p>}
       {document && <div className={styles.importReview}>
-        <h4>Vista previa del PDF</h4>
+        <h4>Vista previa del {document.source.toUpperCase()}</h4>
         <dl>
           <div><dt>Número</dt><dd>{document.number ?? "Sin dato"}</dd></div>
           <div><dt>Emisión</dt><dd>{document.date ?? "Sin dato"}</dd></div>
@@ -87,6 +92,7 @@ export function DocumentPreview({ currency, paymentMinor, onApply }: Props) {
         {document.description && <p>{document.description}</p>}
         {document.warnings.map((warning, i) => <p key={i}>{warning}</p>)}
         {wrongCurrency && <p role="alert">La moneda no coincide. Registra el comprobante en la moneda original o envíalo a revisión.</p>}
+        {differentRecipient && <p>El receptor difiere del cliente del contrato. Confirma que el comprobante corresponde a este registro. Los datos del cliente se conservan.</p>}
         {paymentMinor !== undefined && document.amountMinor !== null && paymentMinor !== document.amountMinor &&
           <p>El importe del comprobante y el cobro difieren. Se conservan por separado para revisión.</p>}
         {readState === "ready" && !wrongCurrency && <>
