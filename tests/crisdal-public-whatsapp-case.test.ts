@@ -54,6 +54,8 @@ test("home ordering, CTA route and non-overlay consent are wired in source",()=>
   assert.match(preview,/Ver caso completo/);assert.match(preview,/Cotizar un evento como este/);assert.doesNotMatch(preview,/<iframe|<video/);
   assert.match(detail,/portfolioCaseMessage\(project.title,project.categorySlug\)/);
   assert.match(detail,/redirectAfterClick=\{false\}/);
+  assert.match(read("app/ui/mobile-dock.tsx"),/phone=\{WHATSAPP_NUMBER\}/);
+  assert.doesNotMatch(read("app/ruta-crisdal/page.tsx"),/phone=\{content.brand.whatsappNumber\}/);
   assert.match(read("app/globals.css"),/\.consent-banner\s*\{\s*position:\s*relative/);
   assert.doesNotMatch(read("app/ui/marketing/marketing.module.css"),/body:has\(\.consent-banner\)/);
 });

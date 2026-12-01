@@ -13,3 +13,7 @@ No acceder a una base real. Crear fixture corporativo publicado solo en una BD d
 4. Antes de elegir cookies, verificar que aviso y flotante no intersectan el CTA visible; scroll, teclado y viewport corto. Solo necesarias / Aceptar medición; verificar que no cambia semántica de consentimiento.
 5. Comprobar enlaces públicos, incluido /ruta-crisdal, promociones legacy, /contacto, /paquetes, /gracias y fallback de fecha. Confirmar números principal/secundario.
 6. No publicar caso hasta subir originales y verificar permiso web; confirmar slug y descripción. No desplegar producción.
+
+## Evidencia independiente
+- En dc25573b55f2f78c5dce054d2dd295a7c52d4272, Vercel reportó build exitoso (https://vercel.com/zam-ias-projects/crisdal-agency/FHwef9fsppR1Xtrbe7nhFmKNDhho). El commit posterior corrige además el dock móvil de Ruta Crisdal; verificar su propio estado.
+- Node 22.16.0: cinco pruebas focalizadas aprobadas, ejecutadas sobre copias locales con hash git coincidente de config.ts (a311c366cd75dde839c63bff57ebf8734325eb29) y portfolio-public-card.ts (a164c8ac0db15d1848d15cb644287c00b6a710be): principal/secundario, migración de destino, selección corporativa, exclusión de borradores y mensaje contextual. No se ejecutó la suite completa; el contenedor no resolvió github.com ni dispone de dependencias Next.js. No se enviaron mensajes.

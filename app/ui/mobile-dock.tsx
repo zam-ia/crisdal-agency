@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { SiteContent } from "../lib/site-content";
+import { WHATSAPP_NUMBER } from "../lib/config";
 import { WhatsAppLink } from "./whatsapp-link";
 import { Icon } from "./symbol";
 
@@ -39,7 +40,7 @@ export function MobileDock({ content }: { content: SiteContent }) {
       <WhatsAppLink
         placement="sticky"
         eventName="click_whatsapp_sticky"
-        phone={content.brand.whatsappNumber}
+        phone={WHATSAPP_NUMBER}
         message={content.finalCta.whatsappMessage}
         className="button button-gold"
       >
