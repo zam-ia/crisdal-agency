@@ -7,7 +7,7 @@ export function FloatingContact({children}:{children:ReactNode}){
    const host=ref.current;if(!host)return;
    let banner:HTMLElement|null=null;
    const measure=()=>{
-    if(!banner){host.style.setProperty("--crisdal-contact-clearance","0px");return;}
+    if(!banner||getComputedStyle(banner).position!=="fixed"){host.style.setProperty("--crisdal-contact-clearance","0px");return;}
     const rect=banner.getBoundingClientRect();
     host.style.setProperty("--crisdal-contact-clearance",Math.max(0,Math.ceil(window.innerHeight-rect.top))+"px");
    };

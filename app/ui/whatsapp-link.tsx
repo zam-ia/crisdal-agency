@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   WHATSAPP_MESSAGE,
   WHATSAPP_NUMBER,
+  commercialWhatsAppUrl,
   UTM_KEYS,
   eventDataForPath,
   type Placement,
@@ -120,7 +121,7 @@ export function WhatsAppLink({
   redirectAfterClick?: boolean;
 }) {
   const router = useRouter();
-  const href = customHref ?? `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+  const href = customHref ?? commercialWhatsAppUrl(message, phone);
   useEffect(() => {
     readAttribution();
     const capture = () => { readAttribution(); };

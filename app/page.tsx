@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE_URL } from "./lib/config";
-import { toPublicPortfolioCard } from "./lib/commercial/portfolio-public-card";
+import { toPublicPortfolioCard, featuredPhotoCase } from "./lib/commercial/portfolio-public-card";
 import { CoverageSection } from "./ui/marketing/coverage-section";
 import { PortfolioPreview } from "./ui/marketing/portfolio-preview";
 import focus from "./ui/marketing/home-focus.module.css";
@@ -19,7 +19,8 @@ function isEventProject(category: string) { return /boda|quince|evento|bautizo|p
 export default async function Home() {
   const projects = await safePublicPortfolio();
   const events = projects.filter((project) => isEventProject(project.categorySlug));
-  const featured = events.find((project) => project.featured && project.media.some((item) => item.kind === "image")) || events.find((project) => project.media.some((item) => item.kind === "image"));
+  const highlighted = featuredPhotoCase(events);
+  const featured = (highlighted && events.find(project => project.slug === highlighted.slug)) || events.find((project) => project.featured && project.media.some((item) => item.kind === "image")) || events.find((project) => project.media.some((item) => item.kind === "image"));
   const featuredCover = featured && (featured.media.find((item) => item.id === featured.coverAssetId && item.kind === "image") || featured.media.find((item) => item.kind === "image"));
   return <MarketingShell>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
@@ -33,7 +34,7 @@ export default async function Home() {
       </div>
       {featured && featuredCover ? <div className={styles.heroVisual}><Link href={`/portafolio/${featured.slug}`} className={styles.heroFrame}><img src={featuredCover.url} alt={featuredCover.alt} fetchPriority="high" /><span className={styles.realWorkBadge}>{featured.categoryName} · Ver trabajo</span></Link></div> : null}
     </section>
-    <PortfolioPreview projects={events.slice(0, 3).map(toPublicPortfolioCard)} />
+    <PortfolioPreview featured={highlighted} projects={events.filter(project => project.slug !== highlighted?.slug).slice(0, 3).map(toPublicPortfolioCard)} />
     <CoverageSection />
     <section className={styles.lightSection}><SectionHeading eyebrow="Cómo contratar" title="De la consulta a tu evento." /><ol className={styles.processGrid}>{[{n:"01",t:"Cuéntanos",p:"Tipo de evento, fecha aproximada, lugar y lo que deseas conservar."},{n:"02",t:"Verificamos",p:"Revisamos disponibilidad, logística y el equipo necesario."},{n:"03",t:"Acordamos",p:"Definimos cobertura, entregables, precio y condiciones por escrito."},{n:"04",t:"Confirmamos",p:"Solo una confirmación explícita convierte la consulta en reserva."}].map((step)=><li key={step.n}><span>{step.n}</span><h3>{step.t}</h3><p>{step.p}</p></li>)}</ol></section>
     <section className={styles.faqSection}><SectionHeading eyebrow="Preguntas frecuentes" title="Resolvemos tus dudas." /><div className={styles.faqList}>{publicFaq.slice().sort((a)=>a.question.includes("reserva")?-1:1).map((item)=><details key={item.question}><summary>{item.question}<span aria-hidden>+</span></summary><p>{item.answer}</p></details>)}</div></section>

@@ -11,10 +11,35 @@ export function eventDataForPath(path: string) {
   return path.startsWith("/ruta-crisdal") ? OFFER_EVENT_DATA : PUBLIC_EVENT_DATA;
 }
 export const SITE_URL = "https://crisdal-agency.vercel.app";
-export const WHATSAPP_NUMBER = "51992566725";
+export const WHATSAPP_NUMBER = "51987088359";
+export const WHATSAPP_SECONDARY_NUMBER = "51992566725";
+
+/** Public commercial links only. Do not apply to payment or other brands' contacts. */
+export function commercialWhatsAppUrl(message: string, phone = WHATSAPP_NUMBER) {
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
+
+/** Keep the message and query intact; only migrate a known legacy commercial destination. */
+export function migrateCommercialWhatsAppDestination(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return value;
+    if (url.hostname === "wa.me" && url.pathname.replace(/\/$/, "") === "/" + WHATSAPP_SECONDARY_NUMBER) {
+      url.pathname = "/" + WHATSAPP_NUMBER;
+      return url.href;
+    }
+    if (url.hostname === "api.whatsapp.com" && url.pathname === "/send" &&
+        url.searchParams.getAll("phone").length === 1 && url.searchParams.get("phone") === WHATSAPP_SECONDARY_NUMBER) {
+      url.searchParams.set("phone", WHATSAPP_NUMBER);
+      return url.href;
+    }
+  } catch { /* Leave unrelated or invalid destinations unchanged. */ }
+  return value;
+}
+
 export const WHATSAPP_MESSAGE =
   "Hola, vi la landing de Crisdal Agency. Quiero saber qué ruta de captación encaja con mi negocio.";
-export const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
+export const WHATSAPP_URL = commercialWhatsAppUrl(WHATSAPP_MESSAGE);
 export const UTM_KEYS = [
   "utm_source",
   "utm_medium",
@@ -39,6 +64,7 @@ export const PLACEMENTS = [
   "events_section",
   "photography",
   "portfolio_empty",
+  "portfolio_case",
   "public_date_fallback",
   "public_packages_fallback",
   "public_final",

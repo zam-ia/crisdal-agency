@@ -15,7 +15,7 @@ test("home and events share one coverage layout with independent headings",()=>{
 test("home portfolio preview renders supplied public work with an actionable empty state",()=>{
  const home=read("app/page.tsx"),preview=read("app/ui/marketing/portfolio-preview.tsx");
  assert.ok(home.includes("safePublicPortfolio()"));
- assert.ok(home.includes("events.slice(0, 3).map(toPublicPortfolioCard)"));
+ assert.ok(home.includes("events.filter(project => project.slug !== highlighted?.slug).slice(0, 3).map(toPublicPortfolioCard)"));
  assert.ok(preview.includes("projects.map(project=>"));
  assert.ok(preview.includes("Solicitar referencias"));
  assert.doesNotMatch(preview,/<iframe/);
