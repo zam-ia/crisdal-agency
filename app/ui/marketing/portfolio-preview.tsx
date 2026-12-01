@@ -16,7 +16,7 @@ export function PortfolioPreview({projects,featured=null}:{projects:readonly Pub
     </Link>
     <div className={focus.featuredCopy}><p className={focus.featuredLabel}>Caso destacado · {featured.categoryName}</p><h3>{featured.title}</h3><p>{featured.description}</p>
       <div className={focus.portfolioActions}><Link href={`/portafolio/${featured.slug}`} className={styles.primaryButton}>Ver caso completo</Link>
-        <WhatsAppLink className={styles.secondaryButton} placement="portfolio_case" eventName="click_whatsapp_featured_case" phone={publicSite.brand.whatsapp} message={portfolioCaseMessage(featured.title)} redirectAfterClick={false}>Cotizar un evento como este</WhatsAppLink></div>
+        <WhatsAppLink className={styles.secondaryButton} placement="portfolio_case" eventName="click_whatsapp_featured_case" phone={publicSite.brand.whatsapp} message={portfolioCaseMessage(featured.title,featured.categorySlug)} redirectAfterClick={false}>Cotizar un evento como este</WhatsAppLink></div>
     </div>
   </article>}
   {projects.length?<><div className={focus.samples}>{projects.map(project=><Link href={`/portafolio/${project.slug}`} className={focus.sample} key={project.slug}>

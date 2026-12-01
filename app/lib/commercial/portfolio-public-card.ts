@@ -45,7 +45,13 @@ export function featuredPhotoCase(projects: readonly PortfolioProject[]) {
 }
 export type FeaturedPhotoCase = NonNullable<ReturnType<typeof featuredPhotoCase>>;
 
-export function portfolioCaseMessage(title: string) {
+export function isEventPortfolioCategory(category: string) {
+  return /boda|quince|evento|bautizo|pedida|sesion|celebracion|behind/i.test(category.normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+}
+export function portfolioCaseMessage(title: string, category = "eventos") {
   const reference = title.replace(/\p{Cc}/gu, " ").trim().slice(0, 180);
-  return `Hola, vi el caso «${reference}» en el portafolio de Crisdal Agency y quiero cotizar una cobertura similar.\n\nTipo de evento:\nFecha aproximada:\nLugar:\nCantidad aproximada de invitados:`;
+  const introduction = `Hola, vi el caso «${reference}» en el portafolio de Crisdal Agency`;
+  return isEventPortfolioCategory(category)
+    ? introduction + " y quiero cotizar una cobertura similar.\n\nTipo de evento:\nFecha aproximada:\nLugar:\nCantidad aproximada de invitados:"
+    : introduction + " y quiero cotizar una producción similar.\n\nTipo de servicio:\nObjetivo de la producción:\nFecha aproximada:\nLugar:";
 }

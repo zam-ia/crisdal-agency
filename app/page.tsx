@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SITE_URL } from "./lib/config";
-import { toPublicPortfolioCard, featuredPhotoCase } from "./lib/commercial/portfolio-public-card";
+import { toPublicPortfolioCard, featuredPhotoCase, isEventPortfolioCategory } from "./lib/commercial/portfolio-public-card";
 import { CoverageSection } from "./ui/marketing/coverage-section";
 import { PortfolioPreview } from "./ui/marketing/portfolio-preview";
 import focus from "./ui/marketing/home-focus.module.css";
@@ -14,11 +14,10 @@ import { WhatsAppLink } from "./ui/whatsapp-link";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Fotografía y video para eventos en Huancayo | Crisdal Agency", description: "Fotografía y video profesional para bodas, quinceaños, celebraciones y eventos corporativos. Consulta disponibilidad con Crisdal Agency.", alternates: { canonical: "/" }, openGraph: { title: "Crisdal Agency | Fotografía y video para eventos", description: "Hay momentos que merecen volver a vivirse.", url: SITE_URL, type: "website", locale: "es_PE" } };
 const jsonLd = { "@context": "https://schema.org", "@type": "ProfessionalService", name: "Crisdal Agency", url: SITE_URL, telephone: `+${publicSite.brand.whatsapp}`, knowsAbout: ["Fotografía de bodas", "Video de eventos", "Quinceaños", "Eventos corporativos", "Producción audiovisual"] };
-function isEventProject(category: string) { return /boda|quince|evento|bautizo|pedida|sesion|celebracion|behind/i.test(category.normalize("NFD").replace(/[\u0300-\u036f]/g, "")); }
 
 export default async function Home() {
   const projects = await safePublicPortfolio();
-  const events = projects.filter((project) => isEventProject(project.categorySlug));
+  const events = projects.filter((project) => isEventPortfolioCategory(project.categorySlug));
   const highlighted = featuredPhotoCase(events);
   const featured = (highlighted && events.find(project => project.slug === highlighted.slug)) || events.find((project) => project.featured && project.media.some((item) => item.kind === "image")) || events.find((project) => project.media.some((item) => item.kind === "image"));
   const featuredCover = featured && (featured.media.find((item) => item.id === featured.coverAssetId && item.kind === "image") || featured.media.find((item) => item.kind === "image"));
