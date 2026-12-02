@@ -1,0 +1,4 @@
+﻿"ID gasto","Proveedor","Tipo de comprobante","Serie","Número","Fecha de emisión","Identificación fiscal","Moneda","Importe documentado","Estado documental","Fecha del gasto","Importe pagado","Estado del movimiento","ID del gasto con documento compartido","Posible coincidencia fiscal"
+"2e88c149-c886-472c-9b62-6615cfeadf2e","Editor de ensayo","honorarium","E001","000101","2026-11-30","10000000001","PEN","","reviewed","2026-11-30",65,"posted","67ab8f6b-53ab-4dc8-8bb4-0147e6af212a",""
+"67ab8f6b-53ab-4dc8-8bb4-0147e6af212a","Editor de ensayo","honorarium","E001","000101","2026-11-30","10000000001","PEN",100,"reviewed","2026-11-30",35,"posted","",""
+"f53bd29d-5d85-4d56-b407-1865a35f6f98","Fotógrafo de ensayo","invoice","F001","000007","2026-11-30","10000000001","PEN",80,"reviewed","2026-11-30",80,"posted","",""

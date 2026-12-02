@@ -1,4 +1,5 @@
 /** Pure operational finance helpers. Amounts are integer minor units. */
+import type { ExpenseCategory } from "./expense-categories";
 import { assertMinorUnits } from "./ledger";
 
 export const FINANCE_LIMIT = 1_000_000_000_000;
@@ -64,12 +65,14 @@ export type FinanceAccount = {
   received_minor:number; refunded_minor:number; pending_minor:number; direct_cost_minor:number;
 };
 export type FinanceMovement = {
+  purchase_review?: "pending"|"reviewed"|"needs_review"|null;
+  expense_category?: ExpenseCategory | null;
   id:string; account_id:string|null; kind:"receipt"|"refund"|"expense";
   currency:"PEN"|"USD"; amount_minor:number; occurred_on:string; method:string;
   expense_class:string|null; description:string; reference:string|null; status:"posted"|"voided"; void_reason:string|null;
 };
 
-export const VOUCHER_SOURCES = ["sunat_original", "commercial_summary", "manual_reference"] as const;
+export const VOUCHER_SOURCES = ["sunat_original", "commercial_summary", "manual_reference", "sunat_pdf", "sunat_xml"] as const;
 export type VoucherSource = (typeof VOUCHER_SOURCES)[number];
 export type VoucherItem = { quantity: number; description: string; unitMinor: number; lineMinor: number };
 /** Transcribe the document, not a tax computation. Never infer a tax rate or proof of payment. */
@@ -91,6 +94,11 @@ export function validateVoucherDetail(items: readonly VoucherItem[], discountMin
 }
 
 export type FinanceVoucher = {
+  allocation_rows?: {receipt_id:string;amount_minor:number}[];
+  reconciliation_revision?: number;
+  taxed_minor?: number|null;
+  exempt_minor?: number|null;
+  unaffected_minor?: number|null;
   id:string; account_id:string|null; receipt_id:string|null; issuer_ruc:string; series:string; number:string;
   issued_on:string; currency:"PEN"|"USD"; total_minor:number; igv_minor:number|null; customer:string;
   document_type:string|null; document_number:string|null; description:string; status:"recorded"|"corrected"|"external_void";

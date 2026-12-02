@@ -1,0 +1,58 @@
+name: Finanzas RC
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'supabase/migrations/**'
+      - 'tests/**'
+      - 'package*.json'
+      - '.github/workflows/finance-rc.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: finance-ci-synthetic
+          POSTGRES_DB: crisdal_finance_rc_qa
+        ports:
+          - 55482:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 55482
+      PGUSER: postgres
+      PGDATABASE: crisdal_finance_rc_qa
+      PGPASSWORD: finance-ci-synthetic
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npx tsc --noEmit --incremental false
+      - name: Migraciones y pruebas aisladas
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/finance-rc/bootstrap.sql
+          for file in supabase/migrations/*.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          for file in tests/sql/finance-*.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          node tests/fixtures/finance-21/concurrency.mjs --rc
