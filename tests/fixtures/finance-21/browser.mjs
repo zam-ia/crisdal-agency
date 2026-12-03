@@ -94,7 +94,7 @@ async function ready(url){
   throw new Error("Local service did not respond: "+url);
 }
 async function open(page,route){
-  const result=await page.goto(root+route,{waitUntil:"domcontentloaded"});
+  const result=await page.goto(root+route,{waitUntil:"domcontentloaded",timeout:60000});
   assert.equal(result.status(),200);
   await page.locator("h1").first().waitFor();
   await page.addStyleTag({content:"nextjs-portal{display:none!important}"});
@@ -163,6 +163,7 @@ async function main(){
   assert.equal(await form.locator('input[name="amount"]').inputValue(),"100.00");
   await form.locator('input[name="date"]').fill(testDate);
   await form.getByRole("radio",{name:"Plin",exact:true}).check();
+  if(releaseCandidate)await page.screenshot({path:path.join(output,"registro-cobro.png")});
   const plinTime=Date.now();
   await save(page,"Guardar cobro");
   const plinMs=Date.now()-plinTime;
@@ -189,6 +190,10 @@ async function main(){
   const readTime=Date.now();
   await file.setInputFiles(path.join(import.meta.dirname,"digital.pdf"));
   await form.getByText("Cobertura audiovisual de ensayo y edición de clips sintéticos",{exact:true}).waitFor();
+  if(releaseCandidate){
+    await form.getByRole("heading",{name:"Vista previa del PDF"}).scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(output,"importacion-boleta.png")});
+  }
   await form.getByRole("checkbox",{name:/datos extraídos/}).check();
   await findButton(form,"Usar datos revisados").click();
   const pdfMs=Date.now()-readTime;
@@ -213,7 +218,7 @@ async function main(){
   await form.locator('textarea[name="reason"]').fill("Conciliacion sintetica de dos abonos");
   await form.scrollIntoViewIfNeeded();
   await page.screenshot({path:path.join(output,"escritorio-conciliacion.png")});
-  for(const width of [320,390,768,1280,1440]){
+  for(const width of [320,375,390,430,768,1024,1280,1440,1920]){
     await page.setViewportSize({width,height:width<768?844:900});
     for(const theme of ["light","dark"]){
       await page.evaluate(theme=>{localStorage.setItem("crisdal-os-theme",theme);window.dispatchEvent(new Event("crisdal-os-theme-change"));},theme);
@@ -303,8 +308,29 @@ async function main(){
   const clientCard=reopened.locator("article").filter({has:reopened.getByText(clientName,{exact:true})});
   await clientCard.getByText("Resumen financiero",{exact:true}).click();
   await clientCard.getByText("Vencimiento confirmado pendiente",{exact:true}).waitFor();
-  await clientCard.getByRole("link",{name:"Registrar adelanto",exact:true}).waitFor();
+  const advance=clientCard.getByRole("link",{name:"Registrar adelanto",exact:true});
+  await advance.waitFor();
   if(releaseCandidate){
+    const account=sql(`select id from public.crisdal_finance_accounts where quote_id='${quote}'`);
+    assert.match(account,/^[a-f0-9-]{36}$/);
+    assert.equal(sql(`select count(*) from public.crisdal_finance_movements where account_id='${account}'`),"0");
+    assert.equal(sql(`select count(*) from public.crisdal_production_projects where quote_id='${quote}' and client_id='${client}'`),"1");
+    await clientCard.scrollIntoViewIfNeeded();
+    await reopened.screenshot({path:path.join(output,"ficha-financiera-cliente.png")});
+    await advance.click();
+    form=formFor(reopened);
+    await form.locator('input[name="amount"]').waitFor();
+    assert.equal(await form.locator('input[name="amount"]').inputValue(),"375.00");
+    await form.getByRole("radio",{name:"Yape",exact:true}).check();
+    await save(reopened,"Guardar cobro");
+    await open(reopened,"/panel/finanzas?account="+account+"&accion=saldo");
+    form=formFor(reopened);
+    await form.locator('input[name="amount"]').waitFor();
+    assert.equal(await form.locator('input[name="amount"]').inputValue(),"375.00");
+    await form.getByRole("radio",{name:"Efectivo",exact:true}).check();
+    await save(reopened,"Guardar cobro");
+    assert.equal(sql(`select count(*)||':'||sum(amount_minor) from public.crisdal_finance_movements where account_id='${account}' and kind='receipt' and status='posted'`),"2:75000");
+
     await open(reopened,"/panel/finanzas?account="+full);
     const historical=reopened.locator("article").filter({has:reopened.getByText("Pago Plin "+keySuffix,{exact:true})});
     await historical.getByText("Más acciones",{exact:true}).click();
