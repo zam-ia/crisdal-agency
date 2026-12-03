@@ -29,4 +29,6 @@ Chrome para Windows 158.0.8127.107 verificó 11 rutas. Pasaron la portada con ca
 
 Capturas del aplicativo con datos y láminas sintéticas: [destacado](evidence/public-acceptance/portada-destacado.png), [caso](evidence/public-acceptance/caso-corporativo.png) y [consulta](evidence/public-acceptance/consulta-contextual.png).
 
+La [ejecución integral en GitHub Actions](https://github.com/zam-ia/crisdal-agency/actions/runs/47223205749) aprobó lint, 165 pruebas, build, TypeScript y PostgreSQL aislado en el árbol de aplicación de `6c763e1d995f48a7f107c71c31f0cfe8c0499eae`.
+
 Quedan la validación en teléfonos físicos, la medición con proveedores habilitados y la revisión de originales y autorización web. Este PR conserva el estado de borrador.
