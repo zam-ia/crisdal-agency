@@ -81,7 +81,8 @@ begin
    assert sqlerrm='FINANCE_IDEMPOTENCY', sqlerrm;
  end;
  begin
-   perform public.crisdal_finance_receipt_with_voucher(actor,failed_request,receipt,voucher,audit_hash);
+   perform public.crisdal_finance_receipt_with_voucher(actor,failed_request,
+     receipt || '{"reference":"YAPE-QA-DISTINCT"}',voucher,audit_hash);
    raise exception 'expected duplicate voucher to fail';
  exception when unique_violation then null;
  end;

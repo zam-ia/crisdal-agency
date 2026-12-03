@@ -5,7 +5,7 @@ Base main: 1bc39125cb4b6fa85794a6408f64945f5b7ccda7. Exclusivamente código púb
 - Destacado fotográfico usa el editor y repositorio existentes; consentimiento y portada obligatorios. Prioriza corporativos y excluye el destacado de la lista de tarjetas para no repetir. El CTA de caso conserva el título; formularios y galería existentes siguen disponibles. No hay fotos ni datos reales añadidos. Borrador editorial: CRISDAL_PUBLIC_CASE_DRAFT.md.
 - Aviso de medición dentro del flujo, sin superposición; aceptar/rechazar y tracking permanecen sin cambios. El CTA flotante conserva su posición habitual.
 
-## QA pendiente de entorno Next.js aislado
+## Protocolo de QA en Next.js aislado
 No acceder a una base real. Crear fixture corporativo publicado solo en una BD de QA, con tres imágenes sintéticas claramente rotuladas; otro fixture borrador debe devolver 404 y no aparecer en portada. No usar originales ni capturas de Facebook.
 1. npm ci; npm run lint; npx tsc --noEmit --incremental false; npm test; npm run build.
 2. Ejecutar navegador autenticado para editor en QA, y público anónimo a 390x844 y 1440x900, además de 320/768. Verificar portada → caso → consulta, galería sin autoplay ni iframe antes de interacción, seleccionar fecha → WhatsApp contextual.
@@ -20,3 +20,13 @@ No acceder a una base real. Crear fixture corporativo publicado solo en una BD d
 
 ## Ensayo visual independiente (no Next.js)
 Chromium 320×640, 390×844, 768×900 y 1440×900: 4/4 PASS para enlace al caso, ancho sin overflow, aviso sin superposición y CTA con texto/teléfono correctos. El navegador del contenedor bloqueó navegación por política, incluso a loopback (ERR_BLOCKED_BY_ADMINISTRATOR); se cargaron dos documentos HTML sintéticos con set_content y se interceptaron clics antes de navegar, sin tráfico externo. Se usaron los selectores CSS del nuevo destacado y una maqueta de contorno; NO son capturas del preview ni prueba E2E de Next. No se envió mensaje, no se usaron fotografías reales. Las cuatro capturas (portada y caso a 390 y 1440 px) y logs se entregan como archivos en el chat del propietario, no como imágenes públicas del proyecto. Pendiente ejecutar recorrido real en staging aislado, comprobar cookies/tracking y adjuntar capturas reales antes de publicar.
+
+## Recorrido en el Next.js real
+
+Se incorporó `main` al candidato público conservando ambos historiales. El caso publicado de QA, un caso borrador y una promoción histórica viven en PostgreSQL aislado. Para repetir, crear `crisdal_public_acceptance` en PostgreSQL 17 de ensayo en `127.0.0.1:55482`, aplicar el bootstrap y las migraciones, y ejecutar `node tests/fixtures/public-acceptance.mjs` con Playwright y PostgREST. El arnés genera los medios rotulados y corta el tráfico externo.
+
+Chrome para Windows 158.0.8127.107 verificó 11 rutas. Pasaron la portada con caso antes de coberturas, ficha, consulta contextual con fecha, promoción histórica, canal secundario exclusivo en Contacto y borrador con HTTP 404. Se interceptaron los dos destinos con el principal y el mensaje decodificado. Se verificó el aviso en flujo y su control de 44 px a 320, 375, 390, 430, 768, 1024, 1280, 1440 y 1920 px. En el recorrido con solo cookies necesarias no se observó disparo de medición.
+
+Capturas del aplicativo con datos y láminas sintéticas: [destacado](evidence/public-acceptance/portada-destacado.png), [caso](evidence/public-acceptance/caso-corporativo.png) y [consulta](evidence/public-acceptance/consulta-contextual.png).
+
+Quedan la validación en teléfonos físicos, la medición con proveedores habilitados y la revisión de originales y autorización web. Este PR conserva el estado de borrador.
