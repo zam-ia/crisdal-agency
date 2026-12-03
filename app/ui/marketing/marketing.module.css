@@ -1366,7 +1366,6 @@
 .floatingWhatsApp:focus-visible { outline: 3px solid var(--m-gold); outline-offset: 4px; }
 
 /* The consent banner also floats at bottom right. Keep both usable before consent. */
-:global(body:has(.consent-banner)) .floatingWhatsApp { bottom: 12.25rem; }
 
 /* Small editorial microinteractions, no dependency or scroll hijacking. */
 .eventCategoryGrid a,
@@ -1400,7 +1399,6 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  :global(body:has(.consent-banner)) .floatingWhatsApp { bottom: 14rem; }
 }
 @media (max-width: 32rem) {
   .logo img { width: 2.25rem; height: 2.1rem; }
@@ -1430,7 +1428,6 @@
 .pageHero h1{font-size:clamp(2.75rem,5.5vw,5.8rem);line-height:1.02;overflow-wrap:anywhere}
 .pageHeroMark{min-height:18rem}
 .floatingWhatsApp{bottom:calc(max(1.2rem,1rem + env(safe-area-inset-bottom,0px)) + var(--crisdal-contact-clearance,0px))}
-:global(body:has(.consent-banner)) .floatingWhatsApp{bottom:calc(var(--crisdal-contact-clearance,13rem) + 1.2rem)}
 .footer>small{color:rgb(244 238 227 / 65%)}
 @media(max-width:64rem){
  .mobileMenu{display:block;position:relative;inset:auto;flex-shrink:0}
@@ -1447,7 +1444,6 @@
  .pageHeroMark{display:none}
  .pageHero h1{font-size:clamp(2.35rem,8.5vw,4rem)}
  .footer{padding-bottom:6rem}
- :global(body:has(.consent-banner)) .floatingWhatsApp{bottom:calc(var(--crisdal-contact-clearance,14rem) + .8rem)}
 }
 @media(max-width:24rem){.logo span{font-size:1rem}.headerInner .logo{gap:.4rem}.headerInner .logo img{width:2rem;height:1.9rem}.mobileMenu summary{padding-inline:.65rem}}
 @media(prefers-reduced-motion:no-preference){

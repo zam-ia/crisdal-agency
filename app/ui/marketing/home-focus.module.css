@@ -48,3 +48,18 @@
 @media(min-width:48.01rem) and (max-width:64rem){.samples{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:48rem){.portfolioActions>a{width:100%}.sample .sampleCopy h3{font-size:1.55rem}}
 @media(prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine){.sampleVisual img{transition:transform .3s ease}.sample:hover .sampleVisual img{transform:scale(1.012)}}
+
+/* Photo-first case: the existing preview, not a separate video player. */
+.featuredCase{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(1rem,3vw,2rem);padding:clamp(.85rem,2.5vw,1.5rem);border:1px solid #d9cdb7;border-radius:1.25rem;background:#fffaf1;color:#111210;align-items:center}
+.featuredImages{display:grid;gap:.5rem;min-width:0;text-decoration:none}
+.featuredImages img{display:block;width:100%;height:auto;object-fit:contain;background:#211e19;border-radius:.65rem}
+.featuredCover{aspect-ratio:16/10}
+.featuredThumbnails{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.featuredThumbnails img{aspect-ratio:4/3}
+.featuredCopy{display:grid;gap:.8rem;min-width:0}
+.featuredCopy h3{font:400 clamp(1.65rem,3vw,2.65rem)/1.1 Georgia,serif;overflow-wrap:anywhere}
+.featuredCopy p{color:#58534a;line-height:1.6;overflow-wrap:anywhere}
+.featuredCopy .featuredLabel{color:#6f4e2f;font-size:.78rem;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
+.featuredCopy .portfolioActions a{white-space:normal;text-align:center;max-width:100%}
+.featuredImages:focus-visible{outline:3px solid #6f4e2f;outline-offset:3px}
+@media(max-width:48rem){.featuredCase{grid-template-columns:minmax(0,1fr)}}

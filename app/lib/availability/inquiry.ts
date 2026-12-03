@@ -1,4 +1,5 @@
 import { EVENT_TYPES, type EventType, validDay } from "./public-calendar";
+import { WHATSAPP_NUMBER, commercialWhatsAppUrl } from "../config";
 
 export type PublicInquiryInput = {
   eventType: EventType;
@@ -36,7 +37,7 @@ export function validateInquiry(value: unknown, today: string): InquiryValidatio
   return { ok: true, value: { eventType: eventType as EventType, preferredDay, contactName, contactPhone, city, message, consent: true, website: "" } };
 }
 
-export function inquiryWhatsAppUrl(input: Omit<PublicInquiryInput, "consent" | "website">, phone = "51992566725"): string {
+export function inquiryWhatsAppUrl(input: Omit<PublicInquiryInput, "consent" | "website">, phone = WHATSAPP_NUMBER): string {
   const details = [
     "Hola, quiero consultar una fecha para fotografía y video con Crisdal Agency.",
     `Tipo de evento: ${input.eventType}`,
@@ -48,5 +49,5 @@ export function inquiryWhatsAppUrl(input: Omit<PublicInquiryInput, "consent" | "
     "Sé que esta consulta todavía no confirma una reserva.",
   ].filter(Boolean).join("\n");
   if (!/^\d{10,15}$/.test(phone)) throw new Error("WhatsApp no configurado.");
-  return `https://wa.me/${phone}?text=${encodeURIComponent(details)}`;
+  return commercialWhatsAppUrl(details, phone);
 }

@@ -419,11 +419,9 @@ button.vsl-facade { cursor: pointer; text-align: left; }
 .mobile-dock { display: none; }
 
 .consent-banner {
-  position: fixed;
-  z-index: 80;
-  right: 24px;
-  bottom: 24px;
-  width: min(360px, calc(100% - 48px));
+  position: relative;
+  width: min(70rem, calc(100% - 2rem));
+  margin: .75rem auto;
   padding: 14px;
   border: 1px solid #ffffff2c;
   border-radius: 18px;
@@ -647,7 +645,7 @@ button.vsl-facade { cursor: pointer; text-align: left; }
   .mobile-dock span { color: var(--muted); font-size: 9px; }
   .mobile-dock .button { min-height: 46px; padding: 10px 15px; font-size: 11px; }
   .mobile-dock-close { position: absolute; top: -13px; right: 7px; width: 27px; height: 27px; border: 1px solid #ffffff26; border-radius: 50%; background: #252620; color: #fff; cursor: pointer; }
-  .consent-banner { right: 10px; bottom: 10px; width: min(340px, calc(100% - 20px)); padding: 13px; }
+  .consent-banner { width: calc(100% - 1.5rem); padding: 13px; }
   .consent-banner > div { display: grid; grid-template-columns: 1fr 1fr; }
   .consent-banner button { padding-inline: 10px; }
   .thanks { justify-items: stretch; }
@@ -1263,5 +1261,6 @@ body {
 .consent-banner p{font-size:.8rem;line-height:1.5}
 .consent-banner button{min-height:44px;font-size:.75rem;white-space:normal}
 .consent-banner button:focus-visible{outline:3px solid #fab713;outline-offset:2px}
-.consent-banner{bottom:max(10px,env(safe-area-inset-bottom,0px))}
-@media(max-height:420px){.consent-banner{max-height:48dvh;overflow:auto}}
+/* Inline, non-modal notice: never obscures content or the fixed contact. */
+.consent-banner{box-sizing:border-box;box-shadow:none;backdrop-filter:none}
+@media(min-width:48.01rem){.consent-banner{display:flex;align-items:center;justify-content:space-between;gap:1rem}.consent-banner>div{margin-top:0;flex-shrink:0}}

@@ -74,7 +74,7 @@ test("Honeypot and oversized inputs rejected without storing data", () => {
 
 test("WhatsApp handoff includes selected date and does not confirm booking", () => {
   const url = inquiryWhatsAppUrl(valid);
-  assert.match(url, /^https:\/\/wa\.me\/51992566725/);
+  assert.match(url, /^https:\/\/wa\.me\/51987088359/);
   const message = decodeURIComponent(url.split("?text=")[1]);
   assert.match(message, /2027-01-10/);
   assert.match(message, /no confirma una reserva/);

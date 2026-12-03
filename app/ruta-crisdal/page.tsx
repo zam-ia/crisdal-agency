@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { cache } from "react";
-import { SITE_URL } from "../lib/config";
+import { SITE_URL, WHATSAPP_NUMBER } from "../lib/config";
 import { getSiteContent } from "../lib/site-content";
 import { MobileDock } from "../ui/mobile-dock";
 import { AnimatedSteps } from "../ui/animated-steps";
@@ -65,7 +65,7 @@ export default async function Home() {
           <WhatsAppLink
             placement="header"
             eventName="click_whatsapp_header"
-            phone={content.brand.whatsappNumber}
+            phone={WHATSAPP_NUMBER}
             message={content.finalCta.whatsappMessage}
             className="header-cta"
           >
@@ -85,7 +85,7 @@ export default async function Home() {
                 <WhatsAppLink
                   placement="hero"
                   eventName="click_whatsapp_hero"
-                  phone={content.brand.whatsappNumber}
+                  phone={WHATSAPP_NUMBER}
                   message={content.finalCta.whatsappMessage}
                   className="button button-gold"
                 >
@@ -220,7 +220,7 @@ export default async function Home() {
                   <p className="plan-description">{plan.description}</p>
                   <ul>{plan.features.map((feature) => <li key={feature}><Icon name="check" />{feature}</li>)}</ul>
                   <p className="plan-disclaimer">{plan.disclaimer}</p>
-                  <WhatsAppLink placement={planPlacements[index]} eventName={`click_whatsapp_${planPlacements[index]}`} phone={content.brand.whatsappNumber} message={plan.whatsappMessage} className={`button ${plan.highlighted ? "button-gold" : "button-outline"}`}>
+                  <WhatsAppLink placement={planPlacements[index]} eventName={`click_whatsapp_${planPlacements[index]}`} phone={WHATSAPP_NUMBER} message={plan.whatsappMessage} className={`button ${plan.highlighted ? "button-gold" : "button-outline"}`}>
                     {plan.cta} <Icon name="arrow" />
                   </WhatsAppLink>
                 </article>
@@ -242,7 +242,7 @@ export default async function Home() {
             <p className="eyebrow">{content.finalCta.eyebrow}</p>
             <h2 id="closing-title">{content.finalCta.title}</h2>
             <p>{content.finalCta.description}</p>
-            <WhatsAppLink placement="final" eventName="click_whatsapp_final" phone={content.brand.whatsappNumber} message={content.finalCta.whatsappMessage} className="button button-gold">
+            <WhatsAppLink placement="final" eventName="click_whatsapp_final" phone={WHATSAPP_NUMBER} message={content.finalCta.whatsappMessage} className="button button-gold">
               <Icon name="whatsapp" /> {content.finalCta.cta} <Icon name="arrow" />
             </WhatsAppLink>
             <small>Conversación directa. Sin formularios interminables.</small>

@@ -1,3 +1,4 @@
+import { WHATSAPP_NUMBER } from "./config";
 import { z } from "zod";
 import {
   getSupabaseAdmin,
@@ -166,7 +167,7 @@ export const defaultSiteContent: SiteContent = {
   schemaVersion: 2,
   brand: {
     logoUrl: "/brand/crisdal-imagotipo.png",
-    whatsappNumber: "51992566725",
+    whatsappNumber: WHATSAPP_NUMBER,
     headerLabel: "Ruta Crisdal",
   },
   hero: {

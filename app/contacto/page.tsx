@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { publicSite } from "../lib/public-site-content";
+import { WHATSAPP_SECONDARY_NUMBER } from "../lib/config";
 import { MarketingShell, PageHero, marketingStyles as styles } from "../ui/marketing/marketing-shell";
 import { WhatsAppLink } from "../ui/whatsapp-link";
 
@@ -20,6 +21,6 @@ export default function ContactPage() {
   return <MarketingShell>
     <PageHero eyebrow="Contacto" title="Cuéntanos qué necesitas mostrar o documentar." description="Elige el motivo de tu consulta para abrir WhatsApp con un mensaje contextual. Tú decides qué información enviar." />
     <section className={styles.contactGrid}>{options.map((option)=><article key={option.title}><span>Consulta</span><h2>{option.title}</h2><p>{option.text}</p><WhatsAppLink placement={option.placement} eventName={`click_whatsapp_${option.placement}`} phone={publicSite.brand.whatsapp} message={option.message} className={styles.secondaryButton}>Iniciar consulta</WhatsAppLink></article>)}</section>
-    <section className={styles.contactNote}><strong>Importante</strong><p>Una conversación no confirma fecha, precio ni reserva. Recibirás las condiciones aplicables antes de contratar.</p></section>
+    <section className={styles.contactNote}><strong>Importante</strong><p>Una conversación no confirma fecha, precio ni reserva. Recibirás las condiciones aplicables antes de contratar.</p><p>Si necesitas una alternativa, tenemos un canal secundario.</p><WhatsAppLink placement="contact_general" eventName="click_whatsapp_contact_secondary" phone={WHATSAPP_SECONDARY_NUMBER} message={publicSite.messages.general} className={styles.secondaryButton} redirectAfterClick={false}>WhatsApp secundario</WhatsAppLink></section>
   </MarketingShell>;
 }
