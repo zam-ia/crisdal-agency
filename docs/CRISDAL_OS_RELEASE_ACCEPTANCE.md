@@ -1,8 +1,21 @@
 # Crisdal OS · Consolidación y aceptación
 
-La versión financiera activa proviene del [PR #33](https://github.com/zam-ia/crisdal-agency/pull/33), integrado en `0076d45e6e0bcd6c279c5f0a3c594031875db0c0`. Su árbol coincide con `662e079c07f120a6d890e3d4f9ad659729f2682d`. El [PR #34](https://github.com/zam-ia/crisdal-agency/pull/34), en borrador, reúne el candidato público [`6c763e1d995f48a7f107c71c31f0cfe8c0499eae`](https://github.com/zam-ia/crisdal-agency/commit/6c763e1d995f48a7f107c71c31f0cfe8c0499eae). Se incorporó la base actual a ese candidato sin fusionarlo a producción. La rama financiera preliminar se revisó por separado y continúa como referencia.
+La versión financiera activa proviene del [PR #33](https://github.com/zam-ia/crisdal-agency/pull/33), integrado en `0076d45e6e0bcd6c279c5f0a3c594031875db0c0`. Su árbol coincide con `662e079c07f120a6d890e3d4f9ad659729f2682d`. El [PR #34](https://github.com/zam-ia/crisdal-agency/pull/34) sigue en borrador en `81f125da9d087cfe8edd00cae08a05bd289faaea`, con la base actual integrada en su rama. El [PR #36](https://github.com/zam-ia/crisdal-agency/pull/36) reúne esta aceptación. El PR #35 de Dependabot sigue separado.
 
-Esta ronda ejecuta QA en bases y usuarios ficticios, con servicios en loopback. El PR de aceptación reúne pruebas y evidencia. La lógica financiera desplegada conserva el código de `0076d45`.
+## P0 · Producción verificada el 4 de diciembre de 2026
+
+| Control | Estado y resultado |
+| --- | --- |
+| GitHub y Vercel | **VERIFICADO**. `main` y el despliegue activo coinciden en `0076d45e6e0bcd6c279c5f0a3c594031875db0c0`. Proyecto `zam-ias-projects/crisdal-agency`, entorno Production y estado Ready. [Despliegue](https://vercel.com/zam-ias-projects/crisdal-agency/HNSQuiTrdYW3WaCu1z1xKMyvD7RL) · [Sitio](https://crisdal-agency.vercel.app/) |
+| Supabase e historial | **VERIFICADO**. Proyecto CRISDAL LANDING, referencia `emdheaugznkzskrgkyaw`, PostgreSQL 17.6 y estado saludable. Las 19 migraciones coinciden con `main`, incluidas las siete de Finanzas 2.1. Pendientes **0**. |
+| Compatibilidad | **VERIFICADO**. 9 relaciones requeridas y 21 RPC presentes. Lectura de las proyecciones y del libro mensual disponible en PEN y USD. El panel deriva al ingreso y las API y exportaciones devuelven 401 sin sesión. Queda pendiente la validación operativa con la cuenta del propietario. |
+| Permisos e integridad | **VERIFICADO**. Las 21 RPC operativas están disponibles para `service_role` y restringidas frente a `anon` y `authenticated`. Ocho tablas con RLS y siete guardas activas. Existe `crisdal_finance_runtime` con `write_enabled = true`. Los controles de asignaciones por moneda, anulaciones y sobreasignación de cobros y comprobantes devolvieron cero incidencias. |
+| Errores recientes | **VERIFICADO** dentro de las ventanas consultadas. Vercel mostró 0 errores y 0 fatales en 30 minutos (aprox. 05:28–05:58 Lima). El filtro de Finanzas en Supabase devolvió 0 coincidencias en 24 h. La muestra de Vercel incluye lecturas y tiene cobertura limitada de uso real. |
+| Respaldo | **VERIFICADO** para el corte financiero cifrado del 2 de diciembre. Se contrastó la huella SHA-256, se descifró en memoria y se restauraron cinco conjuntos de datos con comparación de huella del libro y claves foráneas. **PENDIENTE** de verificar un respaldo integral administrado o PITR. El corte cubre su alcance financiero hasta la fecha de captura. |
+
+La auditoría productiva se limitó a lecturas. El riesgo de recuperación es el intervalo posterior al corte del respaldo. Antes de una futura restauración, conciliar ese intervalo y obtener un respaldo vigente del alcance afectado. Si aparece una incompatibilidad entre aplicación y esquema, aplicar el procedimiento de contención y recuperación de esta guía con autorización.
+
+El QA operativo posterior usa bases y usuarios ficticios, con servicios en loopback.
 
 ## Validación técnica y evidencia
 
@@ -12,7 +25,7 @@ Esta ronda ejecuta QA en bases y usuarios ficticios, con servicios en loopback. 
 | Finanzas · PostgreSQL 17 | 19 migraciones desde base nueva, cinco suites SQL y concurrencia aprobadas. Verifica los permisos, conserva idempotencia y bloquea los escritores antiguos durante solo lectura. |
 | Finanzas · navegador Windows | Chrome 158.0.8127.107 y Edge 158.0.4370.45 completaron el recorrido. La cuenta nace con S/750 y cero cobros. Se registran S/375 por Yape y S/375 en efectivo, el proyecto conserva el cliente y los movimientos totalizan S/750. Se comprobaron gasto, comprobante compartido, importación de PDF/XML y exportación. |
 | Finanzas · responsive | 320, 375, 390, 430, 768, 1024, 1280, 1440 y 1920 px en claro y oscuro, sin overflow horizontal en el formulario de conciliación. Se verificó el bloqueo simulado sin Web Locks. |
-| Contabilidad | Nuevos XLSX PEN y USD de siete hojas para diciembre de 2026. Se verificaron S/249,50, identificadores textuales, dos pagos de honorarios por S/100 y un único importe documental. La prueba de concurrencia valida el snapshot del reporte. |
+| Contabilidad | XLSX PEN y USD de siete hojas generados en una base PostgreSQL separada. Se comprobaron fechas de pago y emisión distintas, correlativos, identificadores como texto, IGV cero frente a vacío, bases, pagos compartidos, devolución y anulación. [Checklist contable](CRISDAL_OS_ACCOUNTING_ACCEPTANCE.md) |
 | Público | Chrome para Windows completó 11 rutas con Next.js y PostgREST aislados. Se verificó promoción histórica, borrador 404, aviso en flujo, 9 anchos y ambos caminos a WhatsApp con interceptación. Suite local de 165 casos sin fallos. |
 | Fallos recuperados | El arranque inicial necesitó más de 15 s de compilación. El registro de navegación del arnés llegó a contar más de una solicitud del mismo destino. Se repitieron los recorridos con espera de arranque y verificación de las URL exactas. |
 | No ejecutado | Safari de iOS y Chrome de Android físicos, teclado y zoom nativos, sesión real del propietario y medición con proveedores externos habilitados. |
@@ -46,17 +59,25 @@ Archivos de QA ampliados: `tests/fixtures/finance-21/browser.mjs`, `tests/sql/fi
 - La identificación fiscal y los correlativos de compra se escriben como texto. En ventas, la clave fiscal actual normaliza el correlativo antes de guardar. Por ello, el informe de venta muestra el valor canónico. La contadora debe confirmar si necesita una columna con el literal del original.
 - Los archivos sirven para conciliación interna. La emisión y las bajas oficiales se gestionan en SUNAT. La preferencia del cliente respecto a la boleta se registra aparte.
 
-## Aceptación del propietario y de la contadora
+## P1 · Aceptación operativa
 
-1. Abrir el [ensayo local de Finanzas](http://127.0.0.1:55485/finanzas-rc) desde el equipo configurado con Chrome o Edge.
-2. Aceptar la cotización sintética S/690 y comprobar que el saldo nace sin abono. Registrar el adelanto, verificar el proyecto, agregar un gasto y pagar el saldo. Comparar los resúmenes.
-3. Registrar un pago y adjuntar una boleta emitida usando los fixtures. Repetir con PDF, XML y captura manual. Comparar campos vacíos con importes de cero.
-4. Revisar dos pagos de edición de S/35 y S/65. Comprobar que el respaldo de S/100 aparece una vez y comparar los importes de caja y documentación.
-5. Descargar el XLSX con las dos monedas por separado. La contadora debe cotejar las siete hojas, las fechas, los céntimos, las bajas y el periodo documental. Registrar la aprobación del formato cuando complete la revisión.
-6. En Chrome Android y Safari iOS, entrar a un ensayo HTTPS autorizado. Probar selección de fecha, teclado virtual, formularios a pantalla estrecha, modo oscuro, selección local de PDF/XML, dos pestañas y recuperación tras una respuesta incierta. Confirmar que el navegador permite Web Locks y almacenamiento. Si falta una capacidad, comprobar que el aviso conserva la lectura y bloquea la escritura. Este ensayo permanece en loopback de Windows.
-7. Abrir el PR público y recorrer portada, ficha y consulta. Confirmar el texto del mensaje antes de abrir WhatsApp. Para publicar el caso, validar originales, portada y permiso web mediante el editor existente.
+| Revisión | Estado |
+| --- | --- |
+| [Ensayo del propietario](http://127.0.0.1:55485/finanzas-rc) · [Guía breve de los cuatro escenarios](CRISDAL_OS_OWNER_ACCEPTANCE.md) | **VERIFICADO** el acceso al ensayo y la recuperación técnica tras un 503 posterior al commit. Se comprobó desde otra pestaña que existía un solo movimiento por la referencia. La revisión humana está **PENDIENTE**. Registrar **APROBADO POR EL PROPIETARIO** únicamente tras confirmación explícita. |
+| [XLSX y preguntas para la contadora](CRISDAL_OS_ACCOUNTING_ACCEPTANCE.md) | **VERIFICADO** técnicamente. Aprobación contable **PENDIENTE**. |
+| [Android e iPhone](CRISDAL_OS_MOBILE_ACCEPTANCE.md) | **NO EJECUTADO** en teléfonos. El origen HTTPS privado y los dispositivos están **PENDIENTES**. |
+| [PR #34](https://github.com/zam-ia/crisdal-agency/pull/34) | **VERIFICADO** en borrador y con vista previa Ready. **BLOQUEADO** para fusión hasta autorización. La publicación del caso requiere originales y permiso web. |
 
 Las metas de tiempo humano quedan pendientes de medición por el equipo. Los tiempos del navegador automatizado sirven para diagnóstico técnico.
+
+### Publicación independiente del PR #34
+
+La portada sin un caso elegible se probó con Chrome en 390 y 1440 px, Next.js y PostgreSQL de QA. Conservó encabezado, coberturas, consulta de fecha y aviso de medición en el flujo. Dos casos sintéticos en borrador devolvieron 404. Se interceptó el destino principal `+51 987 088 359` con fecha en el mensaje y se comprobó el secundario `+51 992 566 725` en Contacto.
+
+1. Verificar el HEAD y la [vista previa](https://vercel.com/zam-ias-projects/crisdal-agency/APCaRTMxhCSfYkvs7bdoo7RVbtSa) del PR #34. Conservar la ficha corporativa en borrador.
+2. Pedir la autorización explícita del propietario para fusionar las mejoras de WhatsApp y usabilidad. Con esa autorización, verificar los checks del SHA exacto y fusionar el PR a `main` en su propio release.
+3. Después del despliegue automático, comprobar que el alias de producción apunta al SHA aprobado. Verificar portada, contacto, consulta y aviso de medición. Comprobar los destinos de WhatsApp por sus enlaces.
+4. Si hay una regresión, registrar SHA y síntoma. El último despliegue compatible es el punto de recuperación autorizado. El caso corporativo seguirá en borrador hasta una aprobación independiente con originales y permiso web.
 
 ## Recuperación y despliegue
 
@@ -68,11 +89,6 @@ Las metas de tiempo humano quedan pendientes de medición por el equipo. Los tie
 
 Véase la [guía financiera](CRISDAL_FINANCE_RELEASE_CANDIDATE.md) para el SQL de suspensión y el procedimiento de vuelta atrás.
 
-## Pendientes priorizados
+## P2 · Backlog
 
-| Prioridad | Evidencia e impacto | Siguiente acción |
-| --- | --- | --- |
-| P1 | Chrome y Safari físicos necesitan verificar selector nativo de archivos, teclado y dos pestañas. | Ejecutar el checklist en los teléfonos del equipo bajo un origen de ensayo autorizado. |
-| P1 | El formato contable y el tratamiento del correlativo canónico requieren validación de la contadora. | Revisar las muestras antes de solicitar cambios de esquema o de formato. |
-| P1 | El destacado corporativo solo tiene un fixture de QA. | Proporcionar originales y verificar el permiso específico para web en el editor. |
-| P2 | La disponibilidad pública bloquea por proyección de agenda. La capacidad simultánea por equipo requiere una decisión operativa. | Mantener «Consultar» cuando el equipo no haya verificado fecha y capacidad. |
+[Oportunidades priorizadas](CRISDAL_OS_POST_RELEASE_BACKLOG.md) en Comercial, Producción, Finanzas y UX, con problema, impacto, esfuerzo, dependencias y riesgo. Estado **PENDIENTE** de priorización con el propietario.

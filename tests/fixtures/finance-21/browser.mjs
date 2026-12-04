@@ -21,6 +21,7 @@ const gatewayUrl="http://127.0.0.1:55485";
 const secret=randomUUID()+randomUUID();
 const ids=Array.from({length:6},randomUUID);
 const actor=ids[2], keySuffix=actor.slice(0,8), audit="a".repeat(64);
+const interruptedRequests=new Set();
 const testDate="2025-04-16";
 const quoted=value=>"'"+String(value).replaceAll("'","''")+"'";
 const json=value=>quoted(JSON.stringify(value))+"::jsonb";
@@ -81,10 +82,21 @@ const app=createServer(async(req,res)=>{
     if(!url.pathname.startsWith("/rest/v1/"))return reply({message:"Fixture endpoint unavailable"},404);
     const chunks=[];for await(const chunk of req)chunks.push(chunk);
     const headers=Object.fromEntries(Object.entries(req.headers).filter(([key])=>!["host","connection","content-length","accept-encoding"].includes(key)));
-    const response=await fetch(rest+url.pathname.slice("/rest/v1".length)+url.search,{method:req.method,headers,
-      body:["HEAD","GET"].includes(req.method)?undefined:Buffer.concat(chunks)});
+    const body=["HEAD","GET"].includes(req.method)?undefined:Buffer.concat(chunks);
+    const response=await fetch(rest+url.pathname.slice("/rest/v1".length)+url.search,{method:req.method,headers,body});
+    const result=Buffer.from(await response.arrayBuffer());
+    if(stage&&response.ok&&req.method==="POST"&&url.pathname==="/rest/v1/rpc/crisdal_finance_write"&&body){
+      const payload=JSON.parse(body.toString("utf8"));
+      const id=payload.p_request;
+      if(payload.p_actor===actor&&payload.p_action==="movement"&&payload.p_payload?.kind==="receipt"&&
+         /^QA-CORTE-[A-Z0-9]{3,12}$/.test(payload.p_payload.reference??"")&&!interruptedRequests.has(id)){
+        interruptedRequests.add(id);
+        // PostgREST already returned success after committing. Lose only this reply.
+        return res.destroy();
+      }
+    }
     res.writeHead(response.status,Object.fromEntries([...response.headers].filter(([key])=>!["connection","transfer-encoding","content-encoding","content-length"].includes(key))));
-    res.end(Buffer.from(await response.arrayBuffer()));
+    res.end(result);
   }catch(error){reply({message:error.message},500);}
 });
 async function ready(url){
@@ -139,6 +151,11 @@ async function main(){
     if(!seeded){
       sql(`select set_config('crisdal.fixture_actor','${actor}',false);\n`+
         readFileSync(path.join(import.meta.dirname,"../finance-rc/seed.sql"),"utf8"));
+    }
+    for(const title of ["Por probar · comprobante después","Por probar · guardado incierto","Control QA · guardado incierto"]){
+      if(sql(`select exists(select 1 from public.crisdal_finance_accounts where title=${quoted(title)});`)==="f"){
+        makeAccount(title,10000);
+      }
     }
     console.log("FINANCE_STAGING_READY "+gatewayUrl+"/finanzas-rc");
     return;
