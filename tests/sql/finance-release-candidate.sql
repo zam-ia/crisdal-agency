@@ -29,7 +29,7 @@ begin
   assert not has_function_privilege('authenticated','public.crisdal_finance_associate_client(uuid,uuid,jsonb,text)','execute');
   first_pay:=public.crisdal_finance_write(actor,gen_random_uuid(),'movement',move_data,audit_hash);
   second_pay:=public.crisdal_finance_write(actor,gen_random_uuid(),'movement',move_data||'{"amountMinor":6500}',audit_hash);
-  third_pay:=public.crisdal_finance_write(actor,gen_random_uuid(),'movement',move_data,audit_hash);
+  third_pay:=public.crisdal_finance_write(actor,gen_random_uuid(),'movement',move_data||'{"date":"2023-03-12"}',audit_hash);
   other_currency:=public.crisdal_finance_write(actor,gen_random_uuid(),'movement',move_data||'{"currency":"USD"}',audit_hash);
   data:=jsonb_build_object('expenseId',first_pay,'documentType','honorarium','taxId','10000000001','series','E001','number','00079',
     'supplier','Proveedor de ensayo','date','2023-02-11','amountMinor',10000,'reviewStatus','reviewed','privateReference','private-fixture');
@@ -74,6 +74,24 @@ begin
   assert jsonb_array_length(report->'rows')=2;
   assert (select sum((r->>'documented_minor')::int)=10000 from jsonb_array_elements(report->'rows') r);
   assert not jsonb_path_exists(report,'$.rows[*].private_reference');
+  begin
+    perform public.crisdal_finance_save_purchase(actor,gen_random_uuid(),(data-'sharedExpenseId')||
+      jsonb_build_object('expenseId',third_pay,'date','2023-03-14'),audit_hash);
+    raise exception 'same identity passed in a later month';
+  exception when raise_exception then assert sqlerrm='FINANCE_PURCHASE_DUPLICATE',sqlerrm; end;
+  perform public.crisdal_finance_save_purchase(actor,gen_random_uuid(),(data-'sharedExpenseId')||
+    jsonb_build_object('expenseId',first_pay,'supplier','Proveedor corregido de ensayo'),audit_hash);
+  assert (select supplier_name='Proveedor corregido de ensayo' and documented_minor is null
+    from public.crisdal_finance_purchase_projection where expense_id=second_pay);
+  perform public.crisdal_finance_write(actor,gen_random_uuid(),'void_movement',
+    jsonb_build_object('id',first_pay,'reason','Anulación sintética'),audit_hash);
+  assert (select status='voided' from public.crisdal_finance_movements where id=first_pay);
+  assert (select sum(amount_minor)=6500 from public.crisdal_finance_movements
+    where id in (first_pay,second_pay) and status='posted');
+  report:=public.crisdal_finance_monthly_export(actor,'PEN','2023-02-01','purchases');
+  assert (select sum((r->>'documented_minor')::int)=10000 from jsonb_array_elements(report->'rows') r);
+  assert (select count(*)=1 from jsonb_array_elements(report->'rows') r
+    where r->>'movement_status'='voided' and (r->>'documented_minor')::int=10000);
   -- Simulate two pre-existing ambiguous anchors; no historical field is overwritten or totaled.
   insert into public.crisdal_finance_purchase_documents(expense_id,type,tax_id,series,number,issued_on,documented_minor,review_status,updated_by)
     values(third_pay,'honorarium','10000000001','E001','079','2023-02-11',9000,'reviewed',actor);

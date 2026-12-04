@@ -3,7 +3,7 @@ do $$
 declare
   actor uuid := current_setting('crisdal.fixture_actor')::uuid;
   hash text := repeat('c',64);
-  today date := (now() at time zone 'America/Lima')::date;
+  today date := coalesce(nullif(current_setting('crisdal.fixture_date', true), '')::date, (now() at time zone 'America/Lima')::date);
   client uuid;
   quote uuid;
   contract uuid;

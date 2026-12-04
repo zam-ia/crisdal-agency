@@ -1,5 +1,7 @@
 # Crisdal OS · Finanzas 2.1 Release Candidate
 
+El [PR #33](https://github.com/zam-ia/crisdal-agency/pull/33) se publicó posteriormente con autorización expresa. La ronda actual de aceptación y sus muestras están en [la guía de consolidación](CRISDAL_OS_RELEASE_ACCEPTANCE.md).
+
 Base auditada del [PR #33](https://github.com/zam-ia/crisdal-agency/pull/33): `59bd9c700c07fbd92b39df93cd7101ed4809e3c6`. Cambios de aplicación y base del candidato en [`fa23ac78e22a52c17c58f10780cd17e1245bcbaf`](https://github.com/zam-ia/crisdal-agency/commit/fa23ac78e22a52c17c58f10780cd17e1245bcbaf). La [revisión final y sus controles](https://github.com/zam-ia/crisdal-agency/pull/33/commits) están en el PR. Al aprobar, registrar el SHA exacto aprobado en el ticket de despliegue.
 
 ## Cambios del candidato
@@ -71,4 +73,4 @@ Se puede volver a un frontend anterior con el esquema incremental y el bloqueo v
 
 ## Aprobaciones pendientes
 
-Aceptación operativa por el propietario, revisión contable del XLSX y pruebas en dispositivos Android y iOS físicos. El ensayo local permite al propietario recorrer los casos en el equipo configurado. El PR permanece abierto para aprobación y el proyecto de producción queda fuera del ensayo.
+Aceptación operativa por el propietario, revisión contable del XLSX y pruebas en dispositivos Android y iOS físicos. El ensayo local permite al propietario recorrer los casos en el equipo configurado con una base independiente.
