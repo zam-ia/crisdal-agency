@@ -1,6 +1,8 @@
 import "server-only";
 
 import { getSupabaseAdmin } from "../supabase-admin";
+import { z } from "zod";
+import { CAPABILITIES } from "./capabilities";
 import { osSessionRowSchema, osUserRowSchema } from "./domain-schemas";
 import type {
   AuditInput,
@@ -13,9 +15,14 @@ import type {
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
+const resolvedSessionSchema = osSessionRowSchema.omit({ user_id: true }).extend({
+  user: osUserRowSchema,
+  capabilities: z.array(z.enum(CAPABILITIES)),
+});
 
 function mapUser(row: unknown): OsUserRecord {
-  const parsed = osUserRowSchema.parse(row);
+  const role = z.object({ role_code: z.string(), access_role: z.string().nullable().optional() }).passthrough().parse(row);
+  const parsed = osUserRowSchema.parse({ ...role, role_code: role.access_role ?? role.role_code });
   return {
     id: parsed.id,
     authUserId: parsed.auth_user_id,
@@ -60,19 +67,9 @@ export class SupabaseOsAuthRepository implements OsAuthRepository {
   async findActiveUserByAuthId(authUserId: string) {
     const { data, error } = await this.db
       .from("crisdal_os_users")
-      .select("id,auth_user_id,email,display_name,role_code,active")
+      .select("id,auth_user_id,email,display_name,role_code,access_role,active")
       .eq("auth_user_id", authUserId)
       .eq("active", true)
-      .maybeSingle();
-    if (error) throw error;
-    return data ? mapUser(data) : null;
-  }
-
-  private async findUserById(userId: string) {
-    const { data, error } = await this.db
-      .from("crisdal_os_users")
-      .select("id,auth_user_id,email,display_name,role_code,active")
-      .eq("id", userId)
       .maybeSingle();
     if (error) throw error;
     return data ? mapUser(data) : null;
@@ -84,39 +81,30 @@ export class SupabaseOsAuthRepository implements OsAuthRepository {
     expiresAt: Date,
     context: LoginContext,
   ) {
-    const { error } = await this.db.from("crisdal_os_sessions").upsert(
-      {
-        user_id: userId,
-        provider_session_id: providerSessionId,
-        expires_at: expiresAt.toISOString(),
-        revoked_at: null,
-        ip_hash: context.ipHash,
-        user_agent: context.userAgent.slice(0, 500),
-        last_seen_at: new Date().toISOString(),
-      },
-      { onConflict: "provider_session_id" },
-    );
+    const { data, error } = await this.db.rpc("crisdal_access_start_session", {
+      p_user: userId,
+      p_provider_session: providerSessionId,
+      p_expires_at: expiresAt.toISOString(),
+      p_ip: context.ipHash,
+      p_agent: context.userAgent,
+    });
     if (error) throw error;
+    if (data !== true) throw new Error("El perfil ya no está autorizado.");
     const session = await this.findSession(providerSessionId);
     if (!session) throw new Error("No se pudo confirmar la sesión creada.");
     return session;
   }
 
   async findSession(providerSessionId: string): Promise<OsSessionRecord | null> {
-    const { data, error } = await this.db
-      .from("crisdal_os_sessions")
-      .select("id,provider_session_id,user_id,expires_at,revoked_at")
-      .eq("provider_session_id", providerSessionId)
-      .maybeSingle();
+    const { data, error } = await this.db.rpc("crisdal_access_session", { p_provider_session: providerSessionId });
     if (error) throw error;
     if (!data) return null;
-    const parsed = osSessionRowSchema.parse(data);
-    const user = await this.findUserById(parsed.user_id);
-    if (!user) return null;
+    const parsed = resolvedSessionSchema.parse(data);
     return {
       id: parsed.id,
       providerSessionId: parsed.provider_session_id,
-      user,
+      user: mapUser(parsed.user),
+      capabilities: parsed.capabilities,
       expiresAt: new Date(parsed.expires_at),
       revokedAt: parsed.revoked_at ? new Date(parsed.revoked_at) : null,
     };
@@ -147,7 +135,8 @@ export class SupabaseOsAuthRepository implements OsAuthRepository {
   async listUsers() {
     const { data, error } = await this.db
       .from("crisdal_os_users")
-      .select("id,auth_user_id,email,display_name,role_code,active")
+      .select("id,auth_user_id,email,display_name,role_code,access_role,active")
+      .not("auth_user_id", "is", null)
       .order("display_name");
     if (error) throw error;
     return (data || []).map(mapUser);

@@ -7,7 +7,7 @@ export const metadata = { title: "Solicitudes de fechas | Crisdal OS", robots: {
 export const dynamic = "force-dynamic";
 
 export default async function DateRequestsAdminPage() {
-  const session = await requirePanelSession("clients.read");
+  const session = await requirePanelSession("clients.contacts");
   if (!session.capabilities.includes("calendar.read")) redirect("/panel?error=sin-permiso");
   return <PanelShell session={session} currentPath="/panel/solicitudes-fecha"><DateRequestsAdmin canWrite={session.capabilities.includes("calendar.write")} /></PanelShell>;
 }

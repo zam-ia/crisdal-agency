@@ -37,7 +37,7 @@ const schema=z.discriminatedUnion("action",[
  z.object({...base,action:z.literal("task"),projectId:id,title:z.string().trim().min(2).max(180),dueOn:optionalDay,assignedTo:nullableId}),
  z.object({...base,action:z.literal("task_done"),id,done:z.boolean()}),
 ]);
-const viewCaps={clients:"clients.read",quotes:"quotes.manage",production:"projects.read",insights:"finance.read"} as const satisfies Record<string,Capability>;
+const viewCaps={clients:"clients.read",quotes:"quotes.read",production:"projects.read",insights:"finance.read"} as const satisfies Record<string,Capability>;
 const actionCaps:Record<z.infer<typeof schema>["action"],Capability>={client:"clients.write",client_update:"clients.write",link_inquiry:"clients.write",quote:"quotes.manage",quote_edit:"quotes.manage",quote_send:"quotes.manage",quote_reject:"quotes.manage",quote_accept:"quotes.manage",project_update:"projects.write",task:"projects.write",task_done:"projects.write"};
 function check(...rows:{error:unknown}[]){if(rows.some(r=>r.error))throw new Error("Database unavailable");}
 export async function GET(request:Request){
@@ -54,8 +54,10 @@ export async function GET(request:Request){
  try{
  const db=getSupabaseAdmin();
  if(view==="clients"){
+  const canReadContacts=auth.session.capabilities.includes("clients.contacts");
   const clientId=q.get("clientId");
   if(clientId!==null){
+   if(!canReadContacts)return respond({error:"Historial de clientes no autorizado."},403);
    if(!id.safeParse(clientId).success)return respond({error:"Cliente inválido."},422);
    const history=await db.from("crisdal_client_inquiries").select("inquiry_id,crisdal_public_date_inquiries(event_type,requested_day,state)").eq("client_id",clientId).order("inquiry_id").range(offset,offset+49);
    check(history);return respond({history:history.data});
@@ -64,17 +66,21 @@ export async function GET(request:Request){
   if(search.length>80)return respond({error:"Usa hasta 80 caracteres en la búsqueda."},422);
   // This user input is a literal PostgREST filter value, not filter syntax.
   const literal=search.replace(/[\\%_]/g,"\\$&").replace(/["\\]/g,"\\$&");
-  const directory=db.from("crisdal_clients").select("id,name,phone,email,stage,next_action,next_action_on,notes",{count:"exact"});
+  const directory=db.from("crisdal_clients").select(canReadContacts?"id,name,phone,email,stage,next_action,next_action_on,notes":
+   "id,name,stage,next_action_on",{count:"exact"});
   if(search){
-   const filters=[`name.ilike."%${literal}%"`,`email.ilike."%${literal}%"`];
-   if(/^\+?[0-9\s().-]+$/.test(search)&&/\d/.test(search))filters.push(`phone.like.%${search.replace(/\D/g,"")}%`);
+   const filters=[`name.ilike."%${literal}%"`];
+   if(canReadContacts) {
+    filters.push(`email.ilike."%${literal}%"`);
+    if(/^\+?[0-9\s().-]+$/.test(search)&&/\d/.test(search))filters.push(`phone.like.%${search.replace(/\D/g,"")}%`);
+   }
    directory.or(filters.join(","));
   }
   if(filter==="due")directory.neq("stage","closed").lte("next_action_on",today);
   else if(filter!=="all")directory.eq("stage",filter);
   const [clients,inquiries]=await Promise.all([
    (filter==="due"?directory.order("next_action_on"):directory.order("created_at",{ascending:false})).order("id").range(offset,offset+49),
-   db.from("crisdal_public_date_inquiries").select("id,contact_name,contact_phone,event_type,requested_day").neq("state","spam").order("created_at",{ascending:false}).limit(50),
+   canReadContacts?db.from("crisdal_public_date_inquiries").select("id,contact_name,contact_phone,event_type,requested_day").neq("state","spam").order("created_at",{ascending:false}).limit(50):{data:[],error:null},
   ]);
   check(clients,inquiries);
   const inquiryIds=(inquiries.data??[]).map(inquiry=>inquiry.id);
@@ -82,8 +88,10 @@ export async function GET(request:Request){
   check(links);return respond({rows:clients.data,count:clients.count,inquiries:inquiries.data,links:links.data});
  }
  if(view==="quotes"){
+  const canManage=auth.session.capabilities.includes("quotes.manage");
   const lookup=q.get("clientLookup");
   if(lookup!==null){
+   if(!canManage)return respond({error:"El autocompletado requiere permiso para preparar cotizaciones."},403);
    const term=lookup.trim();
    if(term.length<2||term.length>80)return respond({error:"Busca entre 2 y 80 caracteres."},422);
    const literal = term.replace(/[\\%_]/g, (character) => "\\" + character);
@@ -96,7 +104,7 @@ export async function GET(request:Request){
   else if(filter!=="all")quoteQuery.eq("status",filter);
   const [quotes,clients]=await Promise.all([
    quoteQuery.order("created_at",{ascending:false}).order("id").range(offset,offset+49),
-   db.from("crisdal_clients").select("id,name").order("name").limit(200),
+   canManage?db.from("crisdal_clients").select("id,name").order("name").limit(200):{data:[],error:null},
   ]);check(quotes,clients);return respond({rows:quotes.data,count:quotes.count,clients:clients.data});
  }
  if(view==="production"){
@@ -112,7 +120,9 @@ export async function GET(request:Request){
   check(projects);
   const ids=(projects.data||[]).map(p=>p.id);
   const tasks=ids.length?await db.from("crisdal_production_tasks").select("id,project_id,title,due_on,assigned_to,done").in("project_id",ids).order("created_at").limit(1000):{data:[],error:null};
-  const staff=await db.from("crisdal_os_users").select("id,display_name").eq("active",true).in("role_code",["owner","administration","production"]).order("display_name").limit(200);
+  const staff=await db.from("crisdal_os_users").select("id,display_name").eq("active",true)
+   .or("and(access_mode.eq.legacy,role_code.in.(owner,administration,production)),access_caps.cs.{projects.read}")
+   .order("display_name").limit(200);
   check(tasks,staff);return respond({rows:projects.data,count:projects.count,tasks:tasks.data,staff:staff.data});
  }
  const currency=q.get("currency")||"PEN",month=q.get("month")||limaDate().slice(0,7);
@@ -136,7 +146,7 @@ export async function POST(request:Request){
  let raw:unknown;try{raw=await readBoundedJson(request,32000);}catch(error){return respond({error:error instanceof JsonBodyError?error.message:"Datos inválidos."},error instanceof JsonBodyError?error.status:400);}
  const parsed=schema.safeParse(raw);if(!parsed.success)return respond({error:"Revisa los campos obligatorios y los importes."},422);
  const auth=await authorizePanelApi(request,actionCaps[parsed.data.action],true);if("response" in auth)return auth.response;
- if(parsed.data.action==="quote_accept"&&!auth.session.capabilities.includes("finance.write"))return respond({error:"La confirmación requiere permiso financiero."},403);
+ if(parsed.data.action==="quote_accept"&&(!auth.session.capabilities.includes("finance.write")||!auth.session.capabilities.includes("quotes.accept")))return respond({error:"La confirmación requiere permiso de aceptación y de escritura financiera."},403);
  if(parsed.data.action==="quote_accept"&&!await financeWritesEnabled())return respond({error:FINANCE_READ_ONLY_MESSAGE},423);
  const {requestId,action,...payload}=parsed.data;
  let normalized:Record<string,unknown>={...payload};

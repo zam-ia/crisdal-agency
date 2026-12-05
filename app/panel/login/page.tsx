@@ -20,6 +20,7 @@ export default async function PanelLoginPage() {
         <p>Ingresa con tu usuario nominal. Este acceso es independiente del CMS de la landing.</p>
         {!configured ? <p className={styles.error} role="alert">El acceso todavía no está configurado en este entorno.</p> : null}
         <PanelLoginForm configured={configured} />
+        <p>Si necesitas recuperar tu contraseña, solicita un enlace al responsable de Usuarios.</p>
       </section>
     </main>
   );

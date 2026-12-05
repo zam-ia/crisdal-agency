@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 const NO_CACHE = { "Cache-Control": "no-store" };
 
 export async function GET(request: Request) {
-  const auth = await authorizePanelApi(request, "clients.read");
+  const auth = await authorizePanelApi(request, "clients.contacts");
   if ("response" in auth) return auth.response;
   if (!sessionCan(auth.session, "calendar.read")) return Response.json({ error: "Permiso insuficiente." }, { status: 403, headers: NO_CACHE });
   try { return Response.json({ items: await listPrivateDateInquiries() }, { headers: NO_CACHE }); }
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await authorizePanelApi(request, "calendar.write", true);
   if ("response" in auth) return auth.response;
-  if (!sessionCan(auth.session, "clients.read")) return Response.json({ error: "Permiso insuficiente." }, { status: 403, headers: NO_CACHE });
+  if (!sessionCan(auth.session, "clients.contacts")) return Response.json({ error: "Permiso insuficiente." }, { status: 403, headers: NO_CACHE });
   if (!request.headers.get("content-type")?.startsWith("application/json")) return Response.json({ error: "Formato inválido." }, { status: 415 });
   const parsed = z.object({ id: z.uuid(), state: z.enum(["new", "contacted", "closed", "spam"]) }).safeParse(await readBoundedJson(request, 8000).catch(() => null));
   if (!parsed.success) {
