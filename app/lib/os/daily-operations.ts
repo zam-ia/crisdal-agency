@@ -17,9 +17,9 @@ type RequiredMetric = {
   query: (db: Database, today: string, now: Date) => PromiseLike<CountResult>;
 };
 const metrics: RequiredMetric[] = [
-  { label: "Solicitudes nuevas", href: "/panel/solicitudes-fecha", permissions: ["calendar.read", "clients.read"], query: (db) => db.from("crisdal_public_date_inquiries").select("id", { count: "exact", head: true }).eq("state", "new") },
+  { label: "Solicitudes nuevas", href: "/panel/solicitudes-fecha", permissions: ["calendar.read", "clients.contacts"], query: (db) => db.from("crisdal_public_date_inquiries").select("id", { count: "exact", head: true }).eq("state", "new") },
   { label: "Seguimientos para hoy", href: "/panel/clientes", permissions: ["clients.read"], query: (db, today) => db.from("crisdal_clients").select("id", { count: "exact", head: true }).neq("stage", "closed").lte("next_action_on", today) },
-  { label: "Cotizaciones por responder", href: "/panel/cotizaciones", permissions: ["quotes.manage"], query: (db, today) => db.from("crisdal_quotes").select("id", { count: "exact", head: true }).eq("status", "sent").gte("expires_on", today) },
+  { label: "Cotizaciones por responder", href: "/panel/cotizaciones", permissions: ["quotes.read"], query: (db, today) => db.from("crisdal_quotes").select("id", { count: "exact", head: true }).eq("status", "sent").gte("expires_on", today) },
   { label: "Actividades confirmadas · 30 días", href: "/panel/agenda", permissions: ["calendar.read"], query: (db, _today, now) => db.from("calendar_activities").select("id", { count: "exact", head: true }).eq("status", "confirmed").gte("starts_at", now.toISOString()).lt("starts_at", new Date(now.getTime() + 30 * 86_400_000).toISOString()) },
   { label: "Proyectos en edición", href: "/panel/produccion", permissions: ["projects.read"], query: (db) => db.from("crisdal_production_projects").select("id", { count: "exact", head: true }).eq("stage", "editing") },
   { label: "Entregas de producción vencidas", href: "/panel/produccion", permissions: ["projects.read"], query: (db, today) => db.from("crisdal_production_projects").select("id", { count: "exact", head: true }).neq("stage", "delivered").lt("due_on", today) },

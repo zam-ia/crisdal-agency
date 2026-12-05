@@ -21,6 +21,7 @@ export type OsSessionRecord = {
   user: OsUserRecord;
   expiresAt: Date;
   revokedAt: Date | null;
+  capabilities?: readonly Capability[];
 };
 
 export type OsSession = {

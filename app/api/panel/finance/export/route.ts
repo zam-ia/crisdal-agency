@@ -9,7 +9,7 @@ export const dynamic="force-dynamic";
 const headers={"Cache-Control":"no-store"};
 const filters=z.object({currency:z.enum(["PEN","USD"]),month:z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/),kind:z.enum(["vouchers","movements","purchases","workbook"])});
 export async function GET(request:Request){
- const auth=await authorizePanelApi(request,"finance.read");
+ const auth=await authorizePanelApi(request,"finance.export");
  if("response" in auth)return auth.response;
  const input=filters.safeParse(Object.fromEntries(new URL(request.url).searchParams));
  if(!input.success)return Response.json({error:"Periodo inválido."},{status:422,headers});

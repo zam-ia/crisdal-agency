@@ -55,4 +55,5 @@ jobs:
           for file in tests/sql/finance-*.sql; do
             psql -X -v ON_ERROR_STOP=1 -f "$file"
           done
+          psql -X -v ON_ERROR_STOP=1 -f supabase/tests/crisdal_user_access.sql
           node tests/fixtures/finance-21/concurrency.mjs --rc

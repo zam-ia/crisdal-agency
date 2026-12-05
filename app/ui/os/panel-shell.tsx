@@ -13,7 +13,7 @@ const modules: ReadonlyArray<OsNavigationItem & { permission?: Capability }> = [
   { href: "/panel/solicitudes-fecha", label: "Solicitudes", group: "General", icon: "inbox", permission: "calendar.read" },
   { href: "/panel/disponibilidad-publica", label: "Disponibilidad", group: "General", icon: "calendar", permission: "calendar.read" },
   { href: "/panel/clientes", label: "Clientes", group: "Comercial", icon: "users", permission: "clients.read" },
-  { href: "/panel/cotizaciones", label: "Cotizaciones", group: "Comercial", icon: "file", permission: "quotes.manage" },
+  { href: "/panel/cotizaciones", label: "Cotizaciones", group: "Comercial", icon: "file", permission: "quotes.read" },
   { href: "/panel/paquetes", label: "Paquetes", group: "Comercial", icon: "box", permission: "packages.read" },
   { href: "/panel/portafolio", label: "Portafolio", group: "Comercial", icon: "image", permission: "portfolio.manage" },
   { href: "/panel/promociones", label: "Promociones", group: "Comercial", icon: "spark", permission: "promotions.manage" },
@@ -37,7 +37,8 @@ const actions: ReadonlyArray<OsQuickAction & { permissions: Capability[] }> = [
 ];
 
 export function panelQuickActions(capabilities: readonly Capability[]): OsQuickAction[] {
-  return actions.filter((action) => action.permissions.every((permission) => capabilities.includes(permission)))
+  return actions.filter((action) => action.permissions.every((permission) => capabilities.includes(permission)) ||
+    (action.href === "/panel/finanzas?accion=gasto" && capabilities.includes("finance.expense.record")))
     .map(({ href, label, icon }) => ({ href, label, icon }));
 }
 
@@ -47,8 +48,12 @@ export function PanelShell({ session, currentPath, children }: {
   children: ReactNode;
 }) {
   const navigation = modules
-    .filter((item) => (!item.permission || session.capabilities.includes(item.permission)) &&
-      (item.href !== "/panel/solicitudes-fecha" || session.capabilities.includes("clients.read")) &&
+    .filter((item) => (!item.permission || session.capabilities.includes(item.permission) ||
+      (item.href === "/panel/produccion" && session.capabilities.includes("projects.assigned")) ||
+      (item.href === "/panel/finanzas" && session.capabilities.includes("finance.expense.record")) ||
+      (item.href === "/panel/portafolio" && session.capabilities.includes("portfolio.drafts")) ||
+      (item.href === "/panel/agenda" && session.capabilities.includes("calendar.assigned"))) &&
+      (item.href !== "/panel/solicitudes-fecha" || session.capabilities.includes("clients.contacts")) &&
       (item.href !== "/panel/entregas" || process.env.CRISDAL_PRIVATE_DELIVERIES_ENABLED === "true"))
     .map((item) => ({ href: item.href, label: item.label, group: item.group, icon: item.icon, active: currentPath === item.href }));
   return (

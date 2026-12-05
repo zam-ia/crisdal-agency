@@ -18,6 +18,7 @@ export async function GET(request:Request) {
   if ("response" in auth) return auth.response;
   const query = input.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!query.success) return fail("Comprobante inválido.",422);
+  if (!query.data.preview && !auth.session.capabilities.includes("finance.export")) return fail("Exportación no autorizada.",403);
   try {
     const {data,error} = await getSupabaseAdmin().from("crisdal_finance_vouchers")
       .select("id,issuer_ruc,series,number,issued_on,currency,total_minor,customer,document_type,document_number,description,status,items,igv_minor,discount_minor")

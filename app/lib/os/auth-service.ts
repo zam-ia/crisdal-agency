@@ -25,7 +25,7 @@ function toSession(record: Awaited<ReturnType<OsAuthRepository["findSession"]>>)
     email: record.user.email,
     displayName: record.user.displayName,
     role: record.user.role,
-    capabilities: capabilitiesForRole(record.user.role),
+    capabilities: record.capabilities ?? capabilitiesForRole(record.user.role),
     expiresAt: record.expiresAt,
   } satisfies OsSession;
 }
